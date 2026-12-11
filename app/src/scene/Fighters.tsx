@@ -99,9 +99,20 @@ export function Fighters({ tl, store, quality }: { tl: Timeline; store: Playback
 
   useEffect(() => {
     for (const r of [rigs.a, rigs.b, rigs.ref]) r.root.traverse((o) => ((o as THREE.Mesh).castShadow = quality === "high"));
+    const win = window as typeof window & { __arena?: Record<string, unknown> };
+    win.__arena = {
+      ...win.__arena,
+      setRefVisible: (visible: boolean) => {
+        rigs.ref.root.visible = visible;
+        rigs.ref.root.scale.setScalar(visible ? 1 : 0.0001);
+      },
+    };
   }, [rigs, quality]);
 
   useFrame(() => {
+    const lockCam = (window as typeof window & { __arena?: { camLock?: unknown } }).__arena?.camLock;
+    rigs.ref.root.visible = !lockCam;
+    rigs.ref.root.scale.setScalar(lockCam ? 0.0001 : 1);
     const T = store.T;
     const layout = layoutAt(tl, T);
     const vit = vitalsAt(tl, T);

@@ -1,4 +1,4 @@
-// Robes, kits, wear late in seed 11. Needs `npm run build`. Writes proof/character-*.
+// Robes, looks, waistbands and late wear for seed 11. Needs `npm run build`.
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import { execFileSync } from "node:child_process";
@@ -12,6 +12,18 @@ const proof = path.join(here, "..", "proof");
 fs.mkdirSync(proof, { recursive: true });
 const PORT = 4176;
 const BASE = `http://localhost:${PORT}`;
+const CY = 1.0;
+
+function inFrontOf(pos, yaw, dist, lookY, camLift = 0.06) {
+  const fx = Math.sin(yaw);
+  const fz = Math.cos(yaw);
+  const rx = Math.cos(yaw);
+  const rz = -Math.sin(yaw);
+  return {
+    cam: [pos.x + fx * dist + rx * 0.28, CY + lookY + camLift, pos.z + fz * dist + rz * 0.28],
+    look: [pos.x + fx * 0.05, CY + lookY, pos.z + fz * 0.05],
+  };
+}
 
 const viteBin = path.join(here, "..", "node_modules", "vite", "bin", "vite.js");
 const server = spawn(process.execPath, [viteBin, "preview", "--port", String(PORT), "--strictPort"], {
@@ -36,37 +48,133 @@ const context = await browser.newContext({
 });
 const page = await context.newPage();
 
+async function lockCam(pos, look) {
+  await page.evaluate(
+    ({ pos, look }) => {
+      window.__arena.camLock = { pos, look };
+    },
+    { pos, look },
+  );
+}
+
+async function clearCam() {
+  await page.evaluate(() => {
+    delete window.__arena.camLock;
+  });
+}
+
+async function shot(name, T, pos, look) {
+  await page.evaluate((t) => {
+    window.__arena.store.T = t;
+    window.__arena.store.playing = false;
+    window.__arena.setRefVisible?.(false);
+  }, T);
+  if (pos) await lockCam(pos, look);
+  await page.waitForTimeout(650);
+  await page.screenshot({ path: path.join(proof, name), type: "png" });
+  if (pos) await clearCam();
+}
+
 try {
   await page.goto(BASE + "/?e2e");
   await page.fill("[data-testid=seed]", "11");
   await page.selectOption("[data-testid=source-red]", "demo");
   await page.selectOption("[data-testid=demo-red]", "slugger");
-  await page.selectOption("[data-testid=demo-blue]", "swarmer");
+  await page.selectOption("[data-testid=demo-blue]", "outBoxer");
   await page.click("[data-testid=start-fight]");
   await page.waitForSelector("[data-testid=watch]", { timeout: 30000 });
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(1200);
   await page.addStyleTag({ content: ".hud-top,.commentary,.controls{visibility:hidden !important}" });
-
-  const tl = await page.evaluate(() => {
+  await page.evaluate(() => {
     window.__arena.store.playing = false;
     window.__arena.store.autoReplay = false;
-    return window.__arena.tl.duration;
+    window.__arena.setRefVisible?.(false);
   });
 
-  async function shot(name, T) {
-    await page.evaluate((t) => {
-      window.__arena.store.T = t;
-      window.__arena.store.playing = false;
-    }, T);
-    await page.waitForTimeout(350);
-    await page.screenshot({ path: path.join(proof, name), type: "png" });
+  const marks = await page.evaluate(() => {
+    const { tl, layoutAt, wearAt } = window.__arena;
+    let wearT = tl.duration * 0.72;
+    let wearScore = 0;
+    for (const seg of tl.segments) {
+      if (seg.kind !== "exchange" || seg.round < 7) continue;
+      for (let T = seg.start + 8; T < seg.start + seg.duration - 6; T += 2) {
+        const L = layoutAt(tl, T);
+        if (L.a.mode !== "fight" || L.b.mode !== "fight") continue;
+        if (L.knockdownSide !== null && L.knockdownSide !== undefined) continue;
+        const hits = seg.events.filter((x) => x.T <= T && x.e.type === "land").length;
+        if (hits > wearScore) {
+          wearScore = hits;
+          wearT = T;
+        }
+      }
+    }
+    const scoreWear = (side) => {
+      const w = wearAt(tl, wearT, side);
+      const head = w.bruises.filter((b) => b.target === "head").reduce((s, b) => s + b.strength, 0);
+      return head + w.swelling * 2 + w.cuts.length * 0.5;
+    };
+    const damagedSide = scoreWear("a") >= scoreWear("b") ? "a" : "b";
+    const freshSide = damagedSide === "a" ? "b" : "a";
+    const bandT = 9.35;
+    const mid = layoutAt(tl, bandT);
+    const wLate = layoutAt(tl, wearT);
+    const band = mid.a;
+    return {
+      wearT,
+      bandT,
+      damagedSide,
+      freshSide,
+      band,
+      am: mid.a,
+      bm: mid.b,
+      dmg: wLate[damagedSide],
+      fresh: layoutAt(tl, 10.2)[freshSide],
+      wA: wLate.a,
+      wB: wLate.b,
+    };
+  });
+
+  await shot("character-01-robe-walkin.png", 3.0, [0, CY + 1.55, 6.4], [0, CY + 1.05, 0]);
+
+  const fx = (marks.am.pos.x + marks.bm.pos.x) / 2;
+  const fz = (marks.am.pos.z + marks.bm.pos.z) / 2;
+  await shot("character-02-looks-front.png", 9.35, [fx, CY + 1.62, fz + 4.1], [fx, CY + 1.28, fz]);
+
+  const bandSide = marks.band;
+  const bs = inFrontOf(bandSide.pos, bandSide.yaw, 2.1, 0.93);
+  await shot("character-03-waistband.png", 9.35, bs.cam, bs.look);
+
+  const wt = marks.wearT;
+  const cx = (marks.wA.pos.x + marks.wB.pos.x) / 2;
+  const cz = (marks.wA.pos.z + marks.wB.pos.z) / 2;
+  const sepX = marks.wB.pos.x - marks.wA.pos.x;
+  const sepZ = marks.wB.pos.z - marks.wA.pos.z;
+  const sideLen = Math.hypot(sepX, sepZ) || 1;
+  const sideX = sepZ / sideLen;
+  const sideZ = -sepX / sideLen;
+  await shot(
+    "character-04-wear-torso.png",
+    wt,
+    [cx + sideX * 2.4, CY + 1.52, cz + sideZ * 2.4],
+    [cx, CY + 1.22, cz],
+  );
+
+  const dmg = inFrontOf(marks.dmg.pos, marks.dmg.yaw, 2.05, 1.5);
+  await shot("character-05-wear-face-damaged.png", wt, dmg.cam, dmg.look);
+
+  const fr = inFrontOf(marks.fresh.pos, marks.fresh.yaw, 2.0, 1.48);
+  await shot("character-06-wear-face-fresh.png", 10.2, fr.cam, fr.look);
+
+  for (const old of ["character-02-kits.png", "character-03-bodies.png", "character-04-wear-late.png"]) {
+    try {
+      fs.unlinkSync(path.join(proof, old));
+    } catch {
+      /* already removed */
+    }
   }
 
-  await shot("character-01-robe-walkin.png", 3.2);
-  await shot("character-02-kits.png", 9.5);
-  await shot("character-03-bodies.png", 12);
-  await shot("character-04-wear-late.png", tl - 25);
-
+  await page.evaluate(() => window.__arena.setRefVisible?.(true));
+  await clearCam();
   await page.evaluate(() => {
     window.__arena.store.T = 0;
     window.__arena.store.playing = true;
@@ -76,7 +184,7 @@ try {
   await page.evaluate(() => {
     window.__arena.store.playing = false;
   });
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(300);
 
   const rawVideo = await page.video().path();
   await context.close();

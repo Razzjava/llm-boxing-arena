@@ -70,9 +70,9 @@ export function wearAt(tl: Timeline, T: number, side: Side): WearState {
 
   const vit = vitalsAt(tl, T);
   const stamina = vit[side].stamina;
-  const fatigueDrop = stamina >= 50 ? 0 : ((50 - stamina) / 50) * 0.38;
-  const postureSlump = fatigueDrop * 0.85 + Math.max(0, (100 - vit[side].head) / 100) * 0.12;
-  const swelling = Math.min(1, headHits / 220 + vit[side].cut * 0.08);
+  const fatigueDrop = stamina >= 55 ? Math.max(0, (55 - stamina) / 55) * 0.15 : 0.15 + ((55 - stamina) / 55) * 0.55;
+  const postureSlump = fatigueDrop * 0.95 + Math.max(0, (100 - vit[side].head) / 100) * 0.22;
+  const swelling = Math.min(1, headHits / 160 + vit[side].cut * 0.14);
 
   return {
     bruises: mergeBruises(bruises),

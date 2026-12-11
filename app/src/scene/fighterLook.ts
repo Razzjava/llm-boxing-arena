@@ -14,11 +14,17 @@ const HAIR_HEX: Record<string, string> = {
   buzz: "#1f1812",
   short: "#2b2118",
   medium: "#3a2a1c",
-  long: "#2b2118",
+  long: "#5c4636",
+};
+
+/** Visual-only demo presets when the log has no look (does not change the engine build). */
+const SHOWCASE_LOOK: Record<Side, BoxerLook> = {
+  a: { skin: "dark", hair: "long", beard: true },
+  b: { skin: "light", hair: "buzz", beard: false },
 };
 
 export function resolvedLook(side: Side, build: BoxerBuild): BoxerLook {
-  return build.look ?? defaultLook(side);
+  return build.look ?? SHOWCASE_LOOK[side] ?? defaultLook(side);
 }
 
 export function characterLook(side: Side, build: BoxerBuild): Look {

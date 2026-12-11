@@ -14,12 +14,12 @@ export function bodyFor(build: BoxerBuild): { scale: number; bulk: number } {
 
   switch (build.style) {
     case "slugger":
-      bulk += 0.03;
-      scale *= 0.992;
+      bulk += 0.055;
+      scale *= 0.985;
       break;
     case "out-boxer":
-      bulk -= 0.025;
-      scale *= 1.015;
+      bulk -= 0.045;
+      scale *= 1.022;
       break;
     case "swarmer":
       bulk += 0.015;

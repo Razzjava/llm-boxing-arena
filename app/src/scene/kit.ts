@@ -22,7 +22,7 @@ export function kitFor(side: Side, build: BoxerBuild): KitColors {
     gloves: base.gloves,
     trim: shiftHex(base.trim, trimShift),
     boots: base.boots,
-    robe: mixHex(base.trunks, base.trim, 0.35),
+    robe: base.trunks,
   };
 }
 
