@@ -24,6 +24,7 @@ export function characterLook(side: Side, build: BoxerBuild): Look {
   const cosmetic = resolvedLook(side, build);
   return {
     skin: skinHex(cosmetic),
+    cosmetic: { hair: cosmetic.hair, beard: cosmetic.beard },
     trunks: kit.trunks,
     gloves: kit.gloves,
     trim: kit.trim,

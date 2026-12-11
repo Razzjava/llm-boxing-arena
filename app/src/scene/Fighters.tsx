@@ -13,6 +13,9 @@ import { frameOf, placeRoot, poseFightersAt } from "./pose";
 import { BASE_SCALE, CharacterRig, rotateWorldAxis, solveTwoBone } from "./rig";
 import { characterLook } from "./fighterLook";
 import { robeVisible } from "./kit";
+import { wearAt } from "./wear";
+import { faceCameraShot, headForwardWorld, validateFaceCamera } from "./faceCamera";
+import { placeProofSolo, poseIdle } from "./proofMode";
 
 export const BOXER_URL = "/assets/boxer.glb";
 export const BOXER_B_URL = "/assets/boxer-b.glb";
@@ -102,6 +105,32 @@ export function Fighters({ tl, store, quality }: { tl: Timeline; store: Playback
     const win = window as typeof window & { __arena?: Record<string, unknown> };
     win.__arena = {
       ...win.__arena,
+      rigs,
+      proof: { solo: null as Side | null, idle: false },
+      setProofMode: (solo: Side | null, idle: boolean) => {
+        const p = (win.__arena as { proof: { solo: Side | null; idle: boolean } }).proof;
+        p.solo = solo;
+        p.idle = idle;
+      },
+      setCosmeticLook: (side: Side, hair: import("@llm-boxing-arena/engine").BoxerLook["hair"], beard: boolean) => {
+        rigs[side].setCosmetic({ hair, beard });
+      },
+      faceCamera: (side: Side, distance = 0.9) => {
+        const rig = rigs[side];
+        const T = store.T;
+        placeProofSolo(rig, Math.PI);
+        poseIdle(rig, T);
+        rig.root.updateMatrixWorld(true);
+        rig.recalibrateHeadForward();
+        let shot = faceCameraShot(rig, distance);
+        let validate = validateFaceCamera(rig, shot.pos, distance);
+        return {
+          pos: [shot.pos.x, shot.pos.y, shot.pos.z],
+          look: [shot.look.x, shot.look.y, shot.look.z],
+          validate,
+          forward: headForwardWorld(rig).toArray(),
+        };
+      },
       setRefVisible: (visible: boolean) => {
         rigs.ref.root.visible = visible;
         rigs.ref.root.scale.setScalar(visible ? 1 : 0.0001);
@@ -110,10 +139,32 @@ export function Fighters({ tl, store, quality }: { tl: Timeline; store: Playback
   }, [rigs, quality]);
 
   useFrame(() => {
-    const lockCam = (window as typeof window & { __arena?: { camLock?: unknown } }).__arena?.camLock;
+    const arena = window as typeof window & {
+      __arena?: {
+        camLock?: unknown;
+        proof?: { solo: Side | null; idle: boolean };
+      };
+    };
+    const lockCam = arena.__arena?.camLock;
     rigs.ref.root.visible = !lockCam;
     rigs.ref.root.scale.setScalar(lockCam ? 0.0001 : 1);
     const T = store.T;
+    const proof = arena.__arena?.proof;
+    if (proof?.idle && proof.solo) {
+      const side = proof.solo;
+      rigs.a.root.visible = side === "a";
+      rigs.b.root.visible = side === "b";
+      const rig = rigs[side];
+      placeProofSolo(rig, Math.PI);
+      poseIdle(rig, T);
+      rig.recalibrateHeadForward();
+      rig.setRobeVisible(false);
+      rig.applyWear(wearAt(tl, side, T));
+      rigs.ref.root.visible = false;
+      return;
+    }
+    rigs.a.root.visible = true;
+    rigs.b.root.visible = true;
     const layout = layoutAt(tl, T);
     const vit = vitalsAt(tl, T);
     const lead = (build: BoxerBuild): "L" | "R" => (build.stance === "southpaw" ? "R" : "L");
@@ -124,6 +175,8 @@ export function Fighters({ tl, store, quality }: { tl: Timeline; store: Playback
     const robed = robeVisible(tl, T);
     rigs.a.setRobeVisible(robed);
     rigs.b.setRobeVisible(robed);
+    rigs.a.applyWear(wearAt(tl, "a", T));
+    rigs.b.applyWear(wearAt(tl, "b", T));
     driveReferee(rigs.ref, layout, { a: rigs.a, b: rigs.b }, T);
     sweat.children.forEach((child, i) => {
       const drop = posed.sweat[i];
