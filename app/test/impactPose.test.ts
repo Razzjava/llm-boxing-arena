@@ -19,7 +19,8 @@ import {
   type Reaction,
 } from "../src/scene/impact";
 import { anchorSeparation, poseFightersAt, type ContactSample } from "../src/scene/pose";
-import { BASE_SCALE, CharacterRig, type Look } from "../src/scene/rig";
+import { CharacterRig } from "../src/scene/rig";
+import { characterLook } from "../src/scene/fighterLook";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -27,18 +28,6 @@ async function demoLog(seed: number, red: "slugger" | "outBoxer" = "slugger", bl
   const outcome = await runFight(DEMO_BUILDS[red], DEMO_BUILDS[blue], DEMO_CONTROLLERS[red], DEMO_CONTROLLERS[blue], seed);
   if (outcome.status !== "completed") throw new Error(outcome.reason);
   return outcome.log;
-}
-
-function lookFor(side: Side, build: BoxerBuild): Look {
-  const colors = side === "a"
-    ? { trunks: "#b3121b", gloves: "#d4141f", trim: "#f5d76e", skin: "#c58c62", boots: "#1b1b1b" }
-    : { trunks: "#1746b8", gloves: "#1b5be0", trim: "#ffffff", skin: "#8d5a3b", boots: "#f2f2f2" };
-  const s = build.stats;
-  return {
-    ...colors,
-    scale: BASE_SCALE * (0.97 + (s.chin + s.power - 10) * 0.006),
-    bulk: 0.94 + (s.power - 5) * 0.025 + (s.stamina - 5) * 0.008,
-  };
 }
 
 function loadBoxer() {
@@ -153,8 +142,8 @@ describe("glove meets the logged target", () => {
     const tl = buildTimeline(log);
     const gltf = await loadBoxer();
     const rigs = {
-      a: new CharacterRig(gltf.scene, gltf.animations, lookFor("a", log.builds.a)),
-      b: new CharacterRig(gltf.scene, gltf.animations, lookFor("b", log.builds.b)),
+      a: new CharacterRig(gltf.scene, gltf.animations, characterLook("a", log.builds.a)),
+      b: new CharacterRig(gltf.scene, gltf.animations, characterLook("b", log.builds.b)),
     };
     const lead = {
       a: (log.builds.a.stance === "southpaw" ? "R" : "L") as "L" | "R",
@@ -224,8 +213,8 @@ describe("fighters keep a body gap", () => {
     const tl = buildTimeline(log);
     const gltf = await loadBoxer();
     const rigs = {
-      a: new CharacterRig(gltf.scene, gltf.animations, lookFor("a", log.builds.a)),
-      b: new CharacterRig(gltf.scene, gltf.animations, lookFor("b", log.builds.b)),
+      a: new CharacterRig(gltf.scene, gltf.animations, characterLook("a", log.builds.a)),
+      b: new CharacterRig(gltf.scene, gltf.animations, characterLook("b", log.builds.b)),
     };
     const lead = {
       a: (log.builds.a.stance === "southpaw" ? "R" : "L") as "L" | "R",

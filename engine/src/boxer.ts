@@ -1,8 +1,9 @@
 // Boxer builds: strict checks. An illegal model build aborts the match; nothing is repaired or replaced.
 // A new pick must be a stage name. checkBuild stays structural so a saved fight log still replays,
 // even when its boxer was given a personal name.
-import type { BoxerBuild, Stance, Stats, Style } from "./types.js";
+import type { BoxerBuild, Side, Stance, Stats, Style } from "./types.js";
 import { usesRealPersonName } from "./stageNames.js";
+import { parseLook } from "./look.js";
 
 export const STAT_KEYS = ["power", "speed", "accuracy", "defence", "chin", "stamina"] as const;
 export const STAT_TOTAL = 30;
@@ -44,7 +45,7 @@ export function realPersonReason(shown: string): string {
  * unchanged. A real person's name is an unusable response, not a default fighter.
  * {@link checkBuild} does not apply this rule, so replaying a saved log does not re-judge names.
  */
-export function acceptBuild(raw: unknown): AcceptedBuild {
+export function acceptBuild(raw: unknown, side: Side = "a"): AcceptedBuild {
   const errors = checkBuild(raw);
   if (errors.length > 0 || !isObject(raw) || !isObject(raw.stats)) {
     const detail = errors.slice(0, 3).join("; ") || "not a boxer build";
@@ -55,24 +56,30 @@ export function acceptBuild(raw: unknown): AcceptedBuild {
   const nickname = typeof raw.nickname === "string" ? cleanText(raw.nickname, NAME_MAX) : "";
   const banned = (usesRealPersonName(name) ? name : null) ?? (nickname && usesRealPersonName(nickname) ? nickname : null);
   if (banned) return { ok: false, reason: realPersonReason(banned) };
-  return {
-    ok: true,
-    build: {
-      name,
-      nickname,
-      stance: raw.stance as Stance,
-      style: raw.style as Style,
-      stats: {
-        power: stats.power,
-        speed: stats.speed,
-        accuracy: stats.accuracy,
-        defence: stats.defence,
-        chin: stats.chin,
-        stamina: stats.stamina,
-      },
+  const look = parseLook(raw.look, side);
+  const build: BoxerBuild = {
+    name,
+    nickname,
+    stance: raw.stance as Stance,
+    style: raw.style as Style,
+    stats: {
+      power: stats.power,
+      speed: stats.speed,
+      accuracy: stats.accuracy,
+      defence: stats.defence,
+      chin: stats.chin,
+      stamina: stats.stamina,
     },
   };
+  if (lookIncluded(raw.look)) build.look = look;
+  return { ok: true, build };
 }
+
+/** True when the model sent a look object we could read (even if every field fell back). */
+function lookIncluded(raw: unknown): boolean {
+  return isObject(raw);
+}
+
 
 /** Strip control characters and markup-ish brackets, collapse spaces, cap length. */
 function cleanText(text: string, max: number): string {

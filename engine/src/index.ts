@@ -1,6 +1,10 @@
 export * from "./types.js";
 export { createRng, type Rng } from "./rng.js";
 export { checkBuild, acceptBuild, STAT_KEYS, STAT_TOTAL, type AcceptedBuild } from "./boxer.js";
+export {
+  parseLook, defaultLook, skinHex, SKIN_TONES, HAIR_STYLES, SKIN_HEX,
+  type BoxerLook, type SkinTone, type HairStyle,
+} from "./look.js";
 export { ACTIONS, TACTICS, sanitizeActions, sanitizeTactic } from "./plans.js";
 export { createFight, viewFor, type FightStateView, type BoxerView } from "./state.js";
 export { resolveExchange } from "./exchange.js";
