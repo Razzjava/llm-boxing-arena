@@ -319,7 +319,7 @@ export function anchorSeparation(a: CharacterRig, b: CharacterRig): { head: numb
  * the bodies do not.
  */
 function separateFighters(a: CharacterRig, b: CharacterRig) {
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 5; i++) {
     a.root.updateMatrixWorld(true);
     b.root.updateMatrixWorld(true);
     const gap = anchorSeparation(a, b);
@@ -629,6 +629,8 @@ export function poseFightersAt(
       solveTwoBone(upper, lower, fist, target, pole, ikWeight);
     }
   }
+  separateFighters(bodies.a.rig, bodies.b.rig);
+  separateFighters(bodies.a.rig, bodies.b.rig);
 
   const seg = segmentAt(tl, T);
   const impact = hardImpactAt(seg, T);

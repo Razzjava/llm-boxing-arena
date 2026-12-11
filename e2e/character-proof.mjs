@@ -75,6 +75,63 @@ async function shot(name, T, pos, look) {
   if (pos) await clearCam();
 }
 
+async function waitFrames(page, count = 4) {
+  await page.evaluate(
+    (n) =>
+      new Promise((resolve) => {
+        let left = n;
+        const tick = () => {
+          if (left-- <= 0) resolve();
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+    count,
+  );
+}
+
+async function faceShot(name, T, side, dist = 0.95, invert = false) {
+  await page.evaluate((t) => {
+    window.__arena.store.T = t;
+    window.__arena.store.playing = false;
+    window.__arena.setRefVisible?.(false);
+  }, T);
+  await waitFrames(page, 5);
+  await page.waitForTimeout(250);
+  const frame = await page.evaluate(
+    ({ side, dist, invert }) => {
+      const other = side === "a" ? "b" : "a";
+      const h = window.__arena.sampleHead(side);
+      const o = window.__arena.sampleHead(other);
+      const tx = o.pos.x - h.pos.x;
+      const ty = o.pos.y - h.pos.y;
+      const tz = o.pos.z - h.pos.z;
+      let fx = h.fwd.x;
+      let fy = h.fwd.y;
+      let fz = h.fwd.z;
+      const fl = Math.hypot(fx, fy, fz) || 1;
+      fx /= fl;
+      fy /= fl;
+      fz /= fl;
+      if (fx * tx + fy * ty + fz * tz < 0) {
+        fx = -fx;
+        fy = -fy;
+        fz = -fz;
+      }
+      const k = invert ? -1 : 1;
+      return {
+        cam: [h.pos.x + fx * dist * k, h.pos.y + 0.03, h.pos.z + fz * dist * k],
+        look: [h.pos.x, h.pos.y + 0.02, h.pos.z],
+      };
+    },
+    { side, dist, invert },
+  );
+  await lockCam(frame.cam, frame.look);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: path.join(proof, name), type: "png" });
+  await clearCam();
+}
+
 try {
   await page.goto(BASE + "/?e2e");
   await page.fill("[data-testid=seed]", "11");
@@ -83,7 +140,8 @@ try {
   await page.selectOption("[data-testid=demo-blue]", "outBoxer");
   await page.click("[data-testid=start-fight]");
   await page.waitForSelector("[data-testid=watch]", { timeout: 30000 });
-  await page.waitForTimeout(1200);
+  await page.waitForFunction(() => typeof window.__arena?.sampleHead === "function", { timeout: 15000 });
+  await page.waitForTimeout(800);
   await page.addStyleTag({ content: ".hud-top,.commentary,.controls{visibility:hidden !important}" });
   await page.evaluate(() => {
     window.__arena.store.playing = false;
@@ -92,7 +150,7 @@ try {
   });
 
   const marks = await page.evaluate(() => {
-    const { tl, layoutAt, wearAt } = window.__arena;
+    const { tl, layoutAt, wearAt, clinchedAt } = window.__arena;
     let wearT = tl.duration * 0.72;
     let wearScore = 0;
     for (const seg of tl.segments) {
@@ -101,6 +159,10 @@ try {
         const L = layoutAt(tl, T);
         if (L.a.mode !== "fight" || L.b.mode !== "fight") continue;
         if (L.knockdownSide !== null && L.knockdownSide !== undefined) continue;
+        if (clinchedAt(T)) continue;
+        const L2 = layoutAt(tl, T);
+        const sep = Math.hypot(L2.a.pos.x - L2.b.pos.x, L2.a.pos.z - L2.b.pos.z);
+        if (sep < 1.25) continue;
         const hits = seg.events.filter((x) => x.T <= T && x.e.type === "land").length;
         if (hits > wearScore) {
           wearScore = hits;
@@ -127,8 +189,6 @@ try {
       band,
       am: mid.a,
       bm: mid.b,
-      dmg: wLate[damagedSide],
-      fresh: layoutAt(tl, 10.2)[freshSide],
       wA: wLate.a,
       wB: wLate.b,
     };
@@ -138,7 +198,12 @@ try {
 
   const fx = (marks.am.pos.x + marks.bm.pos.x) / 2;
   const fz = (marks.am.pos.z + marks.bm.pos.z) / 2;
-  await shot("character-02-looks-front.png", 9.35, [fx, CY + 1.62, fz + 4.1], [fx, CY + 1.28, fz]);
+  const sepX = marks.bm.pos.x - marks.am.pos.x;
+  const sepZ = marks.bm.pos.z - marks.am.pos.z;
+  const sideLen = Math.hypot(sepX, sepZ) || 1;
+  const sideX = sepZ / sideLen;
+  const sideZ = -sepX / sideLen;
+  await shot("character-02-looks-front.png", 9.35, [fx + sideX * 3.8, CY + 1.58, fz + sideZ * 3.8], [fx, CY + 1.42, fz]);
 
   const bandSide = marks.band;
   const bs = inFrontOf(bandSide.pos, bandSide.yaw, 2.1, 0.93);
@@ -147,23 +212,15 @@ try {
   const wt = marks.wearT;
   const cx = (marks.wA.pos.x + marks.wB.pos.x) / 2;
   const cz = (marks.wA.pos.z + marks.wB.pos.z) / 2;
-  const sepX = marks.wB.pos.x - marks.wA.pos.x;
-  const sepZ = marks.wB.pos.z - marks.wA.pos.z;
-  const sideLen = Math.hypot(sepX, sepZ) || 1;
-  const sideX = sepZ / sideLen;
-  const sideZ = -sepX / sideLen;
   await shot(
     "character-04-wear-torso.png",
     wt,
-    [cx + sideX * 2.4, CY + 1.52, cz + sideZ * 2.4],
+    [cx + sideX * 2.55, CY + 1.52, cz + sideZ * 2.55],
     [cx, CY + 1.22, cz],
   );
 
-  const dmg = inFrontOf(marks.dmg.pos, marks.dmg.yaw, 2.05, 1.5);
-  await shot("character-05-wear-face-damaged.png", wt, dmg.cam, dmg.look);
-
-  const fr = inFrontOf(marks.fresh.pos, marks.fresh.yaw, 2.0, 1.48);
-  await shot("character-06-wear-face-fresh.png", 10.2, fr.cam, fr.look);
+  await faceShot("character-05-wear-face-damaged.png", wt, marks.damagedSide, 0.95, marks.damagedSide === "a");
+  await faceShot("character-06-wear-face-fresh.png", 9.35, marks.freshSide, 0.95, marks.freshSide === "b");
 
   for (const old of ["character-02-kits.png", "character-03-bodies.png", "character-04-wear-late.png"]) {
     try {

@@ -106,6 +106,15 @@ export function Fighters({ tl, store, quality }: { tl: Timeline; store: Playback
         rigs.ref.root.visible = visible;
         rigs.ref.root.scale.setScalar(visible ? 1 : 0.0001);
       },
+      sampleHead: (side: Side) => {
+        const rig = rigs[side];
+        rig.root.updateMatrixWorld(true);
+        const frame = rig.faceFrame(new THREE.Vector3(), new THREE.Vector3());
+        return {
+          pos: { x: frame.pos.x, y: frame.pos.y, z: frame.pos.z },
+          fwd: { x: frame.forward.x, y: frame.forward.y, z: frame.forward.z },
+        };
+      },
     };
   }, [rigs, quality]);
 
