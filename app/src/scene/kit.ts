@@ -1,4 +1,5 @@
 import type { BoxerBuild, Side } from "@llm-boxing-arena/engine";
+import { INTRO_SECONDS, type Timeline } from "../playback/timeline";
 
 export const CORNER_COLORS: Record<Side, { trunks: string; gloves: string; trim: string; skin: string; boots: string }> = {
   a: { trunks: "#b3121b", gloves: "#d4141f", trim: "#f5d76e", skin: "#c58c62", boots: "#1b1b1b" },
@@ -24,6 +25,11 @@ export function kitFor(side: Side, build: BoxerBuild): KitColors {
     boots: base.boots,
     robe: base.trunks,
   };
+}
+
+/** Walk-in robes come off shortly before the opening bell. */
+export function robeVisible(_tl: Timeline, T: number): boolean {
+  return T < INTRO_SECONDS - 1.5;
 }
 
 export function waistbandLabel(build: BoxerBuild): string {

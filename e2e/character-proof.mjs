@@ -1,4 +1,4 @@
-// Robes, looks, waistbands and late wear for seed 11. Needs `npm run build`.
+// Robe walk-in, corner kits, waistbands and body shapes for seed 11. Needs `npm run build`.
 import { chromium } from "playwright";
 import { spawn } from "node:child_process";
 import { execFileSync } from "node:child_process";
@@ -75,63 +75,6 @@ async function shot(name, T, pos, look) {
   if (pos) await clearCam();
 }
 
-async function waitFrames(page, count = 4) {
-  await page.evaluate(
-    (n) =>
-      new Promise((resolve) => {
-        let left = n;
-        const tick = () => {
-          if (left-- <= 0) resolve();
-          else requestAnimationFrame(tick);
-        };
-        requestAnimationFrame(tick);
-      }),
-    count,
-  );
-}
-
-async function faceShot(name, T, side, dist = 0.95, invert = false) {
-  await page.evaluate((t) => {
-    window.__arena.store.T = t;
-    window.__arena.store.playing = false;
-    window.__arena.setRefVisible?.(false);
-  }, T);
-  await waitFrames(page, 5);
-  await page.waitForTimeout(250);
-  const frame = await page.evaluate(
-    ({ side, dist, invert }) => {
-      const other = side === "a" ? "b" : "a";
-      const h = window.__arena.sampleHead(side);
-      const o = window.__arena.sampleHead(other);
-      const tx = o.pos.x - h.pos.x;
-      const ty = o.pos.y - h.pos.y;
-      const tz = o.pos.z - h.pos.z;
-      let fx = h.fwd.x;
-      let fy = h.fwd.y;
-      let fz = h.fwd.z;
-      const fl = Math.hypot(fx, fy, fz) || 1;
-      fx /= fl;
-      fy /= fl;
-      fz /= fl;
-      if (fx * tx + fy * ty + fz * tz < 0) {
-        fx = -fx;
-        fy = -fy;
-        fz = -fz;
-      }
-      const k = invert ? -1 : 1;
-      return {
-        cam: [h.pos.x + fx * dist * k, h.pos.y + 0.03, h.pos.z + fz * dist * k],
-        look: [h.pos.x, h.pos.y + 0.02, h.pos.z],
-      };
-    },
-    { side, dist, invert },
-  );
-  await lockCam(frame.cam, frame.look);
-  await page.waitForTimeout(500);
-  await page.screenshot({ path: path.join(proof, name), type: "png" });
-  await clearCam();
-}
-
 try {
   await page.goto(BASE + "/?e2e");
   await page.fill("[data-testid=seed]", "11");
@@ -140,8 +83,7 @@ try {
   await page.selectOption("[data-testid=demo-blue]", "outBoxer");
   await page.click("[data-testid=start-fight]");
   await page.waitForSelector("[data-testid=watch]", { timeout: 30000 });
-  await page.waitForFunction(() => typeof window.__arena?.sampleHead === "function", { timeout: 15000 });
-  await page.waitForTimeout(800);
+  await page.waitForTimeout(1200);
   await page.addStyleTag({ content: ".hud-top,.commentary,.controls{visibility:hidden !important}" });
   await page.evaluate(() => {
     window.__arena.store.playing = false;
@@ -150,48 +92,10 @@ try {
   });
 
   const marks = await page.evaluate(() => {
-    const { tl, layoutAt, wearAt, clinchedAt } = window.__arena;
-    let wearT = tl.duration * 0.72;
-    let wearScore = 0;
-    for (const seg of tl.segments) {
-      if (seg.kind !== "exchange" || seg.round < 7) continue;
-      for (let T = seg.start + 8; T < seg.start + seg.duration - 6; T += 2) {
-        const L = layoutAt(tl, T);
-        if (L.a.mode !== "fight" || L.b.mode !== "fight") continue;
-        if (L.knockdownSide !== null && L.knockdownSide !== undefined) continue;
-        if (clinchedAt(T)) continue;
-        const L2 = layoutAt(tl, T);
-        const sep = Math.hypot(L2.a.pos.x - L2.b.pos.x, L2.a.pos.z - L2.b.pos.z);
-        if (sep < 1.25) continue;
-        const hits = seg.events.filter((x) => x.T <= T && x.e.type === "land").length;
-        if (hits > wearScore) {
-          wearScore = hits;
-          wearT = T;
-        }
-      }
-    }
-    const scoreWear = (side) => {
-      const w = wearAt(tl, wearT, side);
-      const head = w.bruises.filter((b) => b.target === "head").reduce((s, b) => s + b.strength, 0);
-      return head + w.swelling * 2 + w.cuts.length * 0.5;
-    };
-    const damagedSide = scoreWear("a") >= scoreWear("b") ? "a" : "b";
-    const freshSide = damagedSide === "a" ? "b" : "a";
+    const { tl, layoutAt } = window.__arena;
     const bandT = 9.35;
     const mid = layoutAt(tl, bandT);
-    const wLate = layoutAt(tl, wearT);
-    const band = mid.a;
-    return {
-      wearT,
-      bandT,
-      damagedSide,
-      freshSide,
-      band,
-      am: mid.a,
-      bm: mid.b,
-      wA: wLate.a,
-      wB: wLate.b,
-    };
+    return { bandT, band: mid.a, am: mid.a, bm: mid.b };
   });
 
   await shot("character-01-robe-walkin.png", 3.0, [0, CY + 1.55, 6.4], [0, CY + 1.05, 0]);
@@ -209,20 +113,14 @@ try {
   const bs = inFrontOf(bandSide.pos, bandSide.yaw, 2.1, 0.93);
   await shot("character-03-waistband.png", 9.35, bs.cam, bs.look);
 
-  const wt = marks.wearT;
-  const cx = (marks.wA.pos.x + marks.wB.pos.x) / 2;
-  const cz = (marks.wA.pos.z + marks.wB.pos.z) / 2;
-  await shot(
+  for (const old of [
     "character-04-wear-torso.png",
-    wt,
-    [cx + sideX * 2.55, CY + 1.52, cz + sideZ * 2.55],
-    [cx, CY + 1.22, cz],
-  );
-
-  await faceShot("character-05-wear-face-damaged.png", wt, marks.damagedSide, 0.95, marks.damagedSide === "a");
-  await faceShot("character-06-wear-face-fresh.png", 9.35, marks.freshSide, 0.95, marks.freshSide === "b");
-
-  for (const old of ["character-02-kits.png", "character-03-bodies.png", "character-04-wear-late.png"]) {
+    "character-05-wear-face-damaged.png",
+    "character-06-wear-face-fresh.png",
+    "character-02-kits.png",
+    "character-03-bodies.png",
+    "character-04-wear-late.png",
+  ]) {
     try {
       fs.unlinkSync(path.join(proof, old));
     } catch {

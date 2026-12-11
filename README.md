@@ -166,9 +166,9 @@ exporting with `GLTFExporter` (then `gltf-transform resample/dedup/prune`). The 
 `BodyMesh` so it doesn't clash with the `Body` bone. Boxer gloves, cuffs, trunks and boots are procedural
 meshes attached to the bones and tinted per corner; body width and height come from stats and style. Models
 may optionally send a `look` object on the boxer pick (`skin`, `hair`, `beard` from closed lists); invalid
-fields fall back to red/blue corner defaults and never fail the pick. Corner kits print the stage nickname on
-the waistband; walk-in robes match the kit colours and come off before round one. Bruises, swelling and cuts
-follow the fight log; guard and posture slacken with fatigue.
+fields fall back to red/blue corner defaults and never fail the pick. Only `skin` is shown in the arena today;
+`hair` and `beard` are stored on the log for a later pass. Corner kits print the stage nickname on the
+waistband; walk-in robes match the kit colours and come off before round one.
 
 Animation: the pack's clips (Idle, Walk, RecieveHit, SitDown, StandUp, Victory, Defeat) are sampled at
 explicit times so a frame is a pure function of fight time. Everything the pack lacks is animated in code:

@@ -21,7 +21,6 @@ import {
   type Reaction,
 } from "./impact";
 import { CharacterRig, rotateWorldAxis, solveTwoBone, type BoneKey } from "./rig";
-import type { WearState } from "./wear";
 
 const UP = new THREE.Vector3(0, 1, 0);
 const REACH = 0.98;
@@ -417,7 +416,6 @@ export function poseFightersAt(
   T: number,
   lead: Record<Side, "L" | "R">,
   hurt: Record<Side, boolean>,
-  wear: Record<Side, WearState> = { a: { bruises: [], cuts: [], swelling: 0, fatigueDrop: 0, postureSlump: 0 }, b: { bruises: [], cuts: [], swelling: 0, fatigueDrop: 0, postureSlump: 0 } },
 ): PoseSample {
   const layout = layoutAt(tl, T);
   const gap = Math.hypot(layout.a.pos.x - layout.b.pos.x, layout.a.pos.z - layout.b.pos.z);
@@ -457,18 +455,11 @@ export function poseFightersAt(
           rotateWorldAxis(b.hips, fwd, 0.1 * Math.sin(T * 3.1));
           rotateWorldAxis(b.abdomen, fwd, 0.08 * Math.sin(T * 2.3 + 1));
         }
-        const slump = wear[side].postureSlump;
-        if (slump > 0) {
-          rotateWorldAxis(b.abdomen, left, slump * 0.55);
-          rotateWorldAxis(b.torso, left, slump * 0.32);
-          rotateWorldAxis(b.neck, left, -slump * 0.22);
-          rotateWorldAxis(b.hips, fwd, slump * 0.08);
-        }
       }
       const headBefore = capture(rig, "head");
       const reaction = reactionOf(act[side], pose.yaw, layout[otherSide].yaw, (s) => lead[s]);
       applyReaction(rig, pose.yaw, reaction);
-      handsDrop = Math.min(1, reaction.handsDrop + wear[side].fatigueDrop * 1.35);
+      handsDrop = reaction.handsDrop;
       rig.root.updateMatrixWorld(true);
       bodies[side] = {
         rig,

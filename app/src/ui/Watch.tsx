@@ -11,7 +11,6 @@ import { Fighters } from "../scene/Fighters";
 import { CameraRig, type CameraChoice } from "../scene/CameraRig";
 import { clinchedAt, layoutAt, rateFactorAt } from "../scene/choreo";
 import { segmentAt } from "../playback/timeline";
-import { wearAt } from "../scene/wear";
 import { Hud } from "./Hud";
 import { ResultCard } from "./ResultCard";
 import { AudioControls } from "./AudioControls";
@@ -99,7 +98,6 @@ export default function Watch({ fight, mode, onExit }: { fight: SavedFight; mode
         store,
         tl,
         layoutAt,
-        wearAt,
         CANVAS_Y: 1.0,
         clinchedAt: (T: number) => {
           const seg = segmentAt(tl, T);

@@ -12,7 +12,7 @@ import { SWEAT_COUNT } from "./impact";
 import { frameOf, placeRoot, poseFightersAt } from "./pose";
 import { BASE_SCALE, CharacterRig, rotateWorldAxis, solveTwoBone } from "./rig";
 import { characterLook } from "./fighterLook";
-import { robeVisible, wearAt } from "./wear";
+import { robeVisible } from "./kit";
 
 export const BOXER_URL = "/assets/boxer.glb";
 export const BOXER_B_URL = "/assets/boxer-b.glb";
@@ -106,15 +106,6 @@ export function Fighters({ tl, store, quality }: { tl: Timeline; store: Playback
         rigs.ref.root.visible = visible;
         rigs.ref.root.scale.setScalar(visible ? 1 : 0.0001);
       },
-      sampleHead: (side: Side) => {
-        const rig = rigs[side];
-        rig.root.updateMatrixWorld(true);
-        const frame = rig.faceFrame(new THREE.Vector3(), new THREE.Vector3());
-        return {
-          pos: { x: frame.pos.x, y: frame.pos.y, z: frame.pos.z },
-          fwd: { x: frame.forward.x, y: frame.forward.y, z: frame.forward.z },
-        };
-      },
     };
   }, [rigs, quality]);
 
@@ -126,16 +117,13 @@ export function Fighters({ tl, store, quality }: { tl: Timeline; store: Playback
     const layout = layoutAt(tl, T);
     const vit = vitalsAt(tl, T);
     const lead = (build: BoxerBuild): "L" | "R" => (build.stance === "southpaw" ? "R" : "L");
-    const wear = { a: wearAt(tl, T, "a"), b: wearAt(tl, T, "b") };
     const posed = poseFightersAt(rigs, tl, T, { a: lead(buildA), b: lead(buildB) }, {
       a: vit.a.hurt,
       b: vit.b.hurt,
-    }, wear);
+    });
     const robed = robeVisible(tl, T);
     rigs.a.setRobeVisible(robed);
     rigs.b.setRobeVisible(robed);
-    rigs.a.applyWear(wear.a);
-    rigs.b.applyWear(wear.b);
     driveReferee(rigs.ref, layout, { a: rigs.a, b: rigs.b }, T);
     sweat.children.forEach((child, i) => {
       const drop = posed.sweat[i];
@@ -156,4 +144,3 @@ export function Fighters({ tl, store, quality }: { tl: Timeline; store: Playback
     </>
   );
 }
-

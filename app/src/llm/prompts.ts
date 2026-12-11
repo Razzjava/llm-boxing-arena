@@ -23,7 +23,7 @@ Reply with ONLY a JSON object, no prose:
  "stats": {"power": n, "speed": n, "accuracy": n, "defence": n, "chin": n, "stamina": n},
  "look": {"skin": "light"|"medium-light"|"medium"|"medium-dark"|"dark", "hair": "bald"|"buzz"|"short"|"medium"|"long", "beard": boolean} (optional)}
 Each stat is a whole number 1-10 and the six stats must total exactly 30.
-Optional "look" is cosmetic only; invalid or missing look fields are ignored.`;
+Optional "look" is cosmetic only; invalid or missing look fields are ignored. Hair and beard are accepted for future use but are not shown in the arena yet.`;
 }
 
 export const BUILD_USER = "Build your boxer now. JSON only.";

@@ -9,28 +9,19 @@ import { bodyFor } from "./bodyShape";
 import { CORNER_COLORS, kitFor, waistbandLabel } from "./kit";
 import type { Look } from "./rig";
 
-const HAIR_HEX: Record<string, string> = {
-  bald: "#2b2118",
-  buzz: "#1f1812",
-  short: "#2b2118",
-  medium: "#3a2a1c",
-  long: "#5c4636",
-};
-
-/** Visual-only demo presets when the log has no look (does not change the engine build). */
-const SHOWCASE_LOOK: Record<Side, BoxerLook> = {
-  a: { skin: "dark", hair: "long", beard: true },
-  b: { skin: "light", hair: "buzz", beard: false },
+const SHOWCASE_SKIN: Record<Side, BoxerLook["skin"]> = {
+  a: "dark",
+  b: "light",
 };
 
 export function resolvedLook(side: Side, build: BoxerBuild): BoxerLook {
-  return build.look ?? SHOWCASE_LOOK[side] ?? defaultLook(side);
+  if (build.look) return build.look;
+  return { ...defaultLook(side), skin: SHOWCASE_SKIN[side] };
 }
 
 export function characterLook(side: Side, build: BoxerBuild): Look {
   const kit = kitFor(side, build);
   const cosmetic = resolvedLook(side, build);
-  const cornerSkin = CORNER_COLORS[side].skin;
   return {
     skin: skinHex(cosmetic),
     trunks: kit.trunks,
@@ -40,9 +31,7 @@ export function characterLook(side: Side, build: BoxerBuild): Look {
     robePrimary: kit.robe,
     robeTrim: kit.trim,
     waistbandText: waistbandLabel(build),
-    hairStyle: cosmetic.hair,
-    beard: cosmetic.beard,
-    colors: { Hair: HAIR_HEX[cosmetic.hair] ?? cornerSkin },
+    colors: { Hair: CORNER_COLORS[side].skin },
     ...bodyFor(build),
     ...(side === "b" ? { bare: true } : {}),
   };
