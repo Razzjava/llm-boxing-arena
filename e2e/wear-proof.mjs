@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { PNG } from "pngjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appDir = path.join(here, "..", "app");
@@ -12,6 +13,25 @@ const proof = path.join(here, "..", "proof");
 fs.mkdirSync(proof, { recursive: true });
 const PORT = 4177;
 const BASE = `http://localhost:${PORT}`;
+
+function cropMeanAbsDiff(fileA, fileB, cx = 0.5, cy = 0.45, w = 0.35, h = 0.45) {
+  const a = PNG.sync.read(fs.readFileSync(fileA));
+  const b = PNG.sync.read(fs.readFileSync(fileB));
+  const x0 = Math.floor(a.width * (cx - w / 2));
+  const y0 = Math.floor(a.height * (cy - h / 2));
+  const x1 = Math.floor(a.width * (cx + w / 2));
+  const y1 = Math.floor(a.height * (cy + h / 2));
+  let sum = 0;
+  let n = 0;
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const i = (y * a.width + x) << 2;
+      sum += Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]);
+      n++;
+    }
+  }
+  return sum / (n * 3);
+}
 
 const viteBin = path.join(here, "..", "node_modules", "vite", "bin", "vite.js");
 const server = spawn(process.execPath, [viteBin, "preview", "--port", String(PORT), "--strictPort"], {
@@ -37,9 +57,12 @@ const context = await browser.newContext({
 const page = await context.newPage();
 
 async function lockCam(pos, look) {
-  await page.evaluate(({ pos, look }) => {
-    window.__arena.camLock = { pos, look };
-  }, { pos, look });
+  await page.evaluate(
+    ({ pos, look }) => {
+      window.__arena.camLock = { pos, look };
+    },
+    { pos, look },
+  );
 }
 
 async function clearCam() {
@@ -50,7 +73,7 @@ async function clearCam() {
 
 async function proofShot(name, fn) {
   await fn();
-  await page.waitForTimeout(700);
+  await page.waitForTimeout(850);
   await page.screenshot({ path: path.join(proof, name), type: "png" });
 }
 
@@ -62,36 +85,47 @@ try {
   await page.selectOption("[data-testid=demo-blue]", "swarmer");
   await page.click("[data-testid=start-fight]");
   await page.waitForSelector("[data-testid=watch]", { timeout: 30000 });
+  await page.waitForFunction(() => typeof window.__arena?.setCosmeticLook === "function", { timeout: 30000 });
   await page.waitForTimeout(1200);
   await page.addStyleTag({
     content: ".hud-top,.commentary,.controls,.result{visibility:hidden !important;display:none !important}",
   });
 
   const times = await page.evaluate(() => {
-    const { tl, segmentAt } = window.__arena;
-    let round10End = tl.duration * 0.7;
+    const { tl } = window.__arena;
+    let late = tl.duration * 0.65;
     for (const s of tl.segments) {
-      if (s.kind === "exchange" && s.round === 10) round10End = s.start + s.duration * 0.62;
+      if (s.kind === "exchange" && s.round === 10) late = s.start + s.duration * 0.88;
     }
-    return { fresh: 0, late: round10End };
+    return { fresh: 0, late };
   });
 
-  const runFace = async (T, name) => {
+  const runFace = async (side, T, name) => {
     await proofShot(name, async () => {
-      await page.evaluate((t) => {
-        window.__arena.store.T = t;
-        window.__arena.store.playing = false;
-        window.__arena.setRefVisible?.(false);
-        window.__arena.setProofMode("a", true);
-      }, T);
-      const cam = await page.evaluate(() => {
-        const c = window.__arena.faceCamera("a", 1.15);
-        if (!c.validate.forwardNearerThanBack) {
-          throw new Error("face camera behind head");
-        }
-        return c;
-      });
-      await lockCam(cam.pos, cam.look);
+      await page.evaluate(
+        ({ side, t }) => {
+          window.__arena.store.T = t;
+          window.__arena.store.playing = false;
+          window.__arena.setRefVisible?.(false);
+          window.__arena.setProofMode(side, true);
+          window.__arena.syncProofWear?.(side);
+        },
+        { side, t: T },
+      );
+      const cam = await page.evaluate(
+        ({ side, t }) => {
+          const w = window.__arena.wearIntensity(side, window.__arena.store.T);
+          const c = window.__arena.faceCamera(side, 1.2);
+          if (!c.validate.forwardNearerThanBack) throw new Error("face camera behind head");
+          if (!c.validate.forwardInsideFrame) throw new Error("face forward outside frame");
+          if (t > 1 && w <= 0.08) throw new Error(`wear intensity ${w} too low at late T for side ${side}`);
+          const peak = window.__arena.wearCanvasPeak(side);
+          if (t > 1 && peak < 25) throw new Error(`wear canvas peak ${peak} too low for side ${side}`);
+          return { cam: c, wear: w, peak };
+        },
+        { side, t: T },
+      );
+      await lockCam(cam.cam.pos, cam.cam.look);
     });
     await clearCam();
     await page.evaluate(() => window.__arena.setProofMode(null, false));
@@ -99,27 +133,41 @@ try {
 
   await page.evaluate(() => {
     window.__arena.setCosmeticLook("a", "short", false);
+    window.__arena.setCosmeticLook("b", "buzz", true);
   });
-  await runFace(times.fresh, "face-fresh.png");
-  await runFace(times.late, "face-late.png");
+
+  await runFace("a", times.fresh, "face-red-fresh.png");
+  await runFace("a", times.late, "face-red-late.png");
+  await runFace("b", times.fresh, "face-blue-fresh.png");
+  await runFace("b", times.late, "face-blue-late.png");
+
+  const diffRed = cropMeanAbsDiff(
+    path.join(proof, "face-red-fresh.png"),
+    path.join(proof, "face-red-late.png"),
+    0.5,
+    0.5,
+    0.28,
+    0.38,
+  );
+  const diffBlue = cropMeanAbsDiff(
+    path.join(proof, "face-blue-fresh.png"),
+    path.join(proof, "face-blue-late.png"),
+    0.5,
+    0.44,
+    0.35,
+    0.45,
+  );
+  if (diffRed < 3.5) throw new Error(`face-red fresh vs late too similar (mean diff ${diffRed.toFixed(2)})`);
+  if (diffBlue < 3.5) throw new Error(`face-blue fresh vs late too similar (mean diff ${diffBlue.toFixed(2)})`);
 
   await proofShot("ribs-late.png", async () => {
     await page.evaluate((t) => {
       window.__arena.store.T = t;
       window.__arena.store.playing = false;
       window.__arena.setProofMode("a", true);
+      window.__arena.syncProofWear("a");
     }, times.late);
-    const torso = await page.evaluate(() => {
-      window.__arena.setProofMode("a", true);
-      window.__arena.store.playing = false;
-      const rig = window.__arena.rigs.a;
-      const face = window.__arena.faceCamera("a", 1.28);
-      const torsoY = rig.world("torso").y - 0.12;
-      return {
-        pos: [face.pos[0], torsoY + 0.35, face.pos[2]],
-        look: [face.look[0], torsoY, face.look[2]],
-      };
-    });
+    const torso = await page.evaluate(() => window.__arena.torsoProofCamera("a", 1.35));
     await lockCam(torso.pos, torso.look);
   });
   await clearCam();
@@ -132,7 +180,7 @@ try {
       window.__arena.setRefVisible?.(false);
       window.__arena.setProofMode(null, false);
       window.__arena.setCosmeticLook("a", "long", false);
-      window.__arena.setCosmeticLook("b", "buzz", true);
+      window.__arena.setCosmeticLook("b", "medium", true);
     }, times.late * 0.35 + 9);
     const cam = await page.evaluate(() => {
       const { tl, layoutAt, CANVAS_Y } = window.__arena;
@@ -147,11 +195,19 @@ try {
       const sideLen = Math.hypot(sepX, sepZ) || 1;
       const sideX = sepZ / sideLen;
       const sideZ = -sepX / sideLen;
-      return { pos: [fx + sideX * 3.6, CANVAS_Y + 1.55, fz + sideZ * 3.6], look: [fx, CANVAS_Y + 1.4, fz] };
+      return { pos: [fx + sideX * 3.5, CANVAS_Y + 1.58, fz + sideZ * 3.5], look: [fx, CANVAS_Y + 1.42, fz] };
     });
     await lockCam(cam.pos, cam.look);
   });
   await clearCam();
+
+  for (const old of ["face-fresh.png", "face-late.png"]) {
+    try {
+      fs.unlinkSync(path.join(proof, old));
+    } catch {
+      /* gone */
+    }
+  }
 
   await page.evaluate(() => {
     window.__arena.setProofMode(null, false);
@@ -179,7 +235,7 @@ try {
   const dur = Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", out], { encoding: "utf8" }).trim());
   if (size > 4_000_000) throw new Error(`video ${size} bytes > 4MB`);
   if (dur > 25) throw new Error(`video ${dur}s > 25s`);
-  console.log(`wear proof ok (${(size / 1e6).toFixed(2)}MB, ${dur.toFixed(1)}s)`);
+  console.log(`wear proof ok (${(size / 1e6).toFixed(2)}MB, ${dur.toFixed(1)}s, redΔ=${diffRed.toFixed(1)}, blueΔ=${diffBlue.toFixed(1)})`);
 } catch (e) {
   server.kill();
   await browser.close().catch(() => {});

@@ -22,3 +22,13 @@ export function placeProofSolo(rig: CharacterRigT, yaw = 0) {
   rig.tilt.position.y = CharacterRig.PIVOT;
   rig.tilt.rotation.set(0, 0, 0);
 }
+
+/** boxer.glb (red) idle bind faces −Z at π; boxer-b.glb at 0. */
+export function proofYawForSide(side: Side): number {
+  return side === "a" ? Math.PI : 0;
+}
+
+/** Distance along body +Z for the proof face camera (−1 = in front of the gloves). */
+export function proofCameraBodySign(_side: Side): number {
+  return 1;
+}

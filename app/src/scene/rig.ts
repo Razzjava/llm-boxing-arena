@@ -6,7 +6,8 @@ import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js
 import type { BoxerLook } from "@llm-boxing-arena/engine";
 import { calibrateHeadForwardLocal } from "./faceCamera";
 import { attachHairBeard, measureHeadFit } from "./hairBeard";
-import { patchWearMaterial, WearCanvas } from "./wearSkin";
+import { headWearFrame, torsoWearFrame } from "./wearProjection";
+import { patchWearMaterial, patchWearMaterialHeadTorso, syncWearUniforms, WearCanvas, type WearUniforms } from "./wearSkin";
 import type { WearState } from "./wear";
 
 export const MODEL_HEIGHT = 3.13; // units, measured from the converted GLB
@@ -61,8 +62,8 @@ export class CharacterRig {
   readonly skinMeshes: THREE.SkinnedMesh[] = [];
   readonly headForwardLocal = new THREE.Vector3(0, 0, 1);
   private readonly wearCanvas = typeof document !== "undefined" ? new WearCanvas() : null;
-  private readonly wearInvHead = new THREE.Matrix4();
-  private readonly wearInvTorso = new THREE.Matrix4();
+  private readonly headWearGL: WearUniforms;
+  private readonly torsoWearGL: WearUniforms;
   private proceduralHair: THREE.Object3D[] = [];
   /** Length of upper arm + forearm in world metres (for IK reach). */
   armLength = 0.55;
@@ -70,6 +71,18 @@ export class CharacterRig {
   private rest: { bone: THREE.Object3D; q: THREE.Quaternion; p: THREE.Vector3 }[] = [];
 
   constructor(source: THREE.Object3D, clips: THREE.AnimationClip[], look: Look) {
+    const zero = new THREE.Vector3();
+    const tex = this.wearCanvas?.texture ?? (null as unknown as THREE.CanvasTexture);
+    const baseWearGL = (): WearUniforms => ({
+      wearTex: { value: tex },
+      wearOrigin: { value: zero.clone() },
+      wearRight: { value: new THREE.Vector3(1, 0, 0) },
+      wearUp: { value: new THREE.Vector3(0, 1, 0) },
+      wearForward: { value: new THREE.Vector3(0, 0, 1) },
+      wearHalf: { value: new THREE.Vector2(0.1, 0.12) },
+    });
+    this.headWearGL = baseWearGL();
+    this.torsoWearGL = baseWearGL();
     this.model = cloneSkinned(source);
     const s = look.scale ?? BASE_SCALE;
     const bulk = look.bulk ?? 1;
@@ -103,11 +116,10 @@ export class CharacterRig {
         if (matName === "Skin" || matName === "Face") {
           this.skinMeshes.push(mesh as THREE.SkinnedMesh);
           if (this.wearCanvas && matName === "Skin") {
-            patchWearMaterial(mats[0] as THREE.MeshStandardMaterial, this.wearCanvas.texture, "torso", this.wearInvTorso);
+            patchWearMaterialHeadTorso(mats[0] as THREE.MeshStandardMaterial, this.headWearGL, this.torsoWearGL);
           }
           if (this.wearCanvas && matName === "Face") {
-            const m = mats[0] as THREE.MeshStandardMaterial;
-            patchWearMaterial(m, this.wearCanvas.texture, "head", this.wearInvHead);
+            patchWearMaterial(mats[0] as THREE.MeshStandardMaterial, this.headWearGL);
           }
         }
       }
@@ -177,14 +189,16 @@ export class CharacterRig {
     if (bodyFwd.dot(faceFwd) < 0) this.headForwardLocal.multiplyScalar(-1);
   }
 
+  wearCanvasPeak(): number {
+    return this.wearCanvas?.peakChannel() ?? 0;
+  }
+
   applyWear(wear: WearState) {
     if (!this.wearCanvas) return;
     this.wearCanvas.paint(wear);
     this.root.updateMatrixWorld(true);
-    this.bones.head.updateWorldMatrix(true, false);
-    this.bones.torso.updateWorldMatrix(true, false);
-    this.wearInvHead.copy(this.bones.head.matrixWorld).invert();
-    this.wearInvTorso.copy(this.bones.torso.matrixWorld).invert();
+    syncWearUniforms(this.headWearGL, headWearFrame(this));
+    syncWearUniforms(this.torsoWearGL, torsoWearFrame(this));
   }
 
   /** Gloves, trunks and boots, built in world space at the bind pose and then attached to bones. */

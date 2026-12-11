@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEMO_BUILDS, DEMO_CONTROLLERS, runFight } from "@llm-boxing-arena/engine";
 import { buildTimeline } from "../src/playback/timeline";
-import { wearAt } from "../src/scene/wear";
+import { wearAt, wearIntensity } from "../src/scene/wear";
 import { validateFaceCamera } from "../src/scene/faceCamera";
 import * as THREE from "three";
 import { faceCameraShot } from "../src/scene/faceCamera";
@@ -22,6 +22,8 @@ describe("wearAt", () => {
     expect((worn.bruise.leftCheek ?? 0) + (worn.bruise.rightCheek ?? 0)).toBeGreaterThan(0.05);
     expect(worn.bruise.ribs ?? 0).toBeGreaterThan(0.05);
     expect(worn.swelling).toBeGreaterThan(0.05);
+    expect(wearIntensity(worn)).toBeGreaterThan(0.2);
+    expect(wearIntensity(fresh)).toBeLessThan(0.01);
   });
 
   it("matches on replay at the same timestamps", async () => {

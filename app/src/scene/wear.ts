@@ -100,3 +100,10 @@ export function wearAt(tl: Timeline, side: Side, T: number): WearState {
 }
 
 export const EMPTY_WEAR = ZERO;
+
+export function wearIntensity(w: WearState): number {
+  let t = w.swelling;
+  for (const v of Object.values(w.bruise)) t += v ?? 0;
+  for (const v of Object.values(w.cuts)) t += v ?? 0;
+  return t;
+}

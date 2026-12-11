@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { BoxerLook, HairStyle } from "@llm-boxing-arena/engine";
 
-const HAIR_COLOR = "#1e1510";
+const HAIR_COLOR = "#120d0a";
 
 export interface HeadFit {
   radius: number;
@@ -38,7 +38,10 @@ export function measureHeadFit(headBone: THREE.Bone, skinMeshes: THREE.SkinnedMe
 }
 
 function hairMaterial() {
-  return new THREE.MeshStandardMaterial({ color: HAIR_COLOR, roughness: 0.92, metalness: 0 });
+  const m = new THREE.MeshStandardMaterial({ color: HAIR_COLOR, roughness: 0.88, metalness: 0 });
+  m.emissive = new THREE.Color("#1a1410");
+  m.emissiveIntensity = 0.34;
+  return m;
 }
 
 export function attachHairBeard(
@@ -48,8 +51,8 @@ export function attachHairBeard(
 ): THREE.Object3D[] {
   const out: THREE.Object3D[] = [];
   const mat = hairMaterial();
-  const shell = fit.radius * 1.04;
-  const topY = fit.height * 0.42;
+  const shell = fit.radius * 1.22;
+  const topY = fit.height * 0.48;
 
   const add = (mesh: THREE.Mesh) => {
     mesh.castShadow = true;
@@ -60,20 +63,20 @@ export function attachHairBeard(
   const zOff = fit.forward * 0.2 + shell * 0.15;
   if (look.hair !== "bald") {
     if (look.hair === "buzz") {
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(shell * 0.92, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.42), mat);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(shell * 0.95, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.48), mat);
       cap.position.set(0, topY * 0.55, zOff);
       add(cap);
     } else if (look.hair === "short") {
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(shell * 1.02, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), mat);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(shell * 1.06, 16, 14, 0, Math.PI * 2, 0, Math.PI * 0.58), mat);
       cap.position.set(0, topY * 0.62, zOff);
-      cap.scale.set(1, 0.88, 1.05);
+      cap.scale.set(1.02, 0.92, 1.08);
       add(cap);
     } else if (look.hair === "medium" || look.hair === "long") {
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(shell * 1.05, 16, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), mat);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(shell * 1.08, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.65), mat);
       cap.position.set(0, topY * 0.65, zOff);
-      cap.scale.set(1.02, 0.95, 1.08);
+      cap.scale.set(1.05, 0.98, 1.12);
       add(cap);
-      const hang = new THREE.Mesh(new THREE.BoxGeometry(shell * 1.5, look.hair === "long" ? 0.22 : 0.12, 0.08), mat);
+      const hang = new THREE.Mesh(new THREE.BoxGeometry(shell * 1.55, look.hair === "long" ? 0.28 : 0.16, 0.1), mat);
       hang.position.set(0, topY * 0.2, zOff + shell * 0.2);
       add(hang);
     }

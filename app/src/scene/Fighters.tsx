@@ -13,9 +13,16 @@ import { frameOf, placeRoot, poseFightersAt } from "./pose";
 import { BASE_SCALE, CharacterRig, rotateWorldAxis, solveTwoBone } from "./rig";
 import { characterLook } from "./fighterLook";
 import { robeVisible } from "./kit";
-import { wearAt } from "./wear";
-import { faceCameraShot, headForwardWorld, validateFaceCamera } from "./faceCamera";
-import { placeProofSolo, poseIdle } from "./proofMode";
+import { wearAt, wearIntensity } from "./wear";
+import {
+  countFaceVertsInView,
+  faceCameraShot,
+  headForwardWorld,
+  projectInFrame,
+  torsoProofShot,
+  validateFaceCamera,
+} from "./faceCamera";
+import { placeProofSolo, poseIdle, proofCameraBodySign, proofYawForSide } from "./proofMode";
 
 export const BOXER_URL = "/assets/boxer.glb";
 export const BOXER_B_URL = "/assets/boxer-b.glb";
@@ -115,19 +122,40 @@ export function Fighters({ tl, store, quality }: { tl: Timeline; store: Playback
       setCosmeticLook: (side: Side, hair: import("@llm-boxing-arena/engine").BoxerLook["hair"], beard: boolean) => {
         rigs[side].setCosmetic({ hair, beard });
       },
-      faceCamera: (side: Side, distance = 0.9) => {
+      torsoProofCamera: (side: Side, distance = 1.35) => {
         const rig = rigs[side];
         const T = store.T;
-        placeProofSolo(rig, Math.PI);
+        placeProofSolo(rig, proofYawForSide(side));
         poseIdle(rig, T);
         rig.root.updateMatrixWorld(true);
         rig.recalibrateHeadForward();
-        let shot = faceCameraShot(rig, distance);
-        let validate = validateFaceCamera(rig, shot.pos, distance);
+        rig.applyWear(wearAt(tl, side, T));
+        const shot = torsoProofShot(rig, distance, proofCameraBodySign(side));
         return {
           pos: [shot.pos.x, shot.pos.y, shot.pos.z],
           look: [shot.look.x, shot.look.y, shot.look.z],
-          validate,
+        };
+      },
+      faceCamera: (side: Side, distance = 0.9) => {
+        const rig = rigs[side];
+        const T = store.T;
+        placeProofSolo(rig, proofYawForSide(side));
+        poseIdle(rig, T);
+        rig.root.updateMatrixWorld(true);
+        rig.recalibrateHeadForward();
+        rig.applyWear(wearAt(tl, side, T));
+        const shot = faceCameraShot(rig, distance, proofCameraBodySign(side));
+        const validate = validateFaceCamera(rig, shot.pos, distance);
+        const cam = new THREE.PerspectiveCamera(50, 1280 / 720, 0.1, 50);
+        cam.position.copy(shot.pos);
+        cam.lookAt(shot.look);
+        cam.updateMatrixWorld(true);
+        const frame = projectInFrame(rig, cam, 1280, 720);
+        const faceVertsInView = countFaceVertsInView(rig, cam);
+        return {
+          pos: [shot.pos.x, shot.pos.y, shot.pos.z],
+          look: [shot.look.x, shot.look.y, shot.look.z],
+          validate: { ...validate, forwardInsideFrame: frame.forwardInside, faceVertsInView },
           forward: headForwardWorld(rig).toArray(),
         };
       },
@@ -135,8 +163,19 @@ export function Fighters({ tl, store, quality }: { tl: Timeline; store: Playback
         rigs.ref.root.visible = visible;
         rigs.ref.root.scale.setScalar(visible ? 1 : 0.0001);
       },
+      wearAt: (side: Side, t: number) => wearAt(tl, side, t),
+      wearIntensity: (side: Side, t: number) => wearIntensity(wearAt(tl, side, t)),
+      syncProofWear: (side: Side) => {
+        const rig = rigs[side];
+        const T = store.T;
+        placeProofSolo(rig, proofYawForSide(side));
+        poseIdle(rig, T);
+        rig.recalibrateHeadForward();
+        rig.applyWear(wearAt(tl, side, T));
+      },
+      wearCanvasPeak: (side: Side) => rigs[side].wearCanvasPeak(),
     };
-  }, [rigs, quality]);
+  }, [rigs, quality, store, tl]);
 
   useFrame(() => {
     const arena = window as typeof window & {
@@ -155,7 +194,7 @@ export function Fighters({ tl, store, quality }: { tl: Timeline; store: Playback
       rigs.a.root.visible = side === "a";
       rigs.b.root.visible = side === "b";
       const rig = rigs[side];
-      placeProofSolo(rig, Math.PI);
+      placeProofSolo(rig, proofYawForSide(side));
       poseIdle(rig, T);
       rig.recalibrateHeadForward();
       rig.setRobeVisible(false);
