@@ -3,6 +3,12 @@
 // cache would skip writes after we reset bones), so a pose is a pure function of fight time.
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
+import type { BoxerLook } from "@llm-boxing-arena/engine";
+import { calibrateHeadForwardLocal } from "./faceCamera";
+import { attachHairBeard, measureHeadFit } from "./hairBeard";
+import { headWearFrame, torsoWearFrame } from "./wearProjection";
+import { patchWearMaterial, patchWearMaterialHeadTorso, syncWearUniforms, WearCanvas, type WearUniforms } from "./wearSkin";
+import type { WearState } from "./wear";
 
 export const MODEL_HEIGHT = 3.13; // units, measured from the converted GLB
 export const BASE_SCALE = 1.8 / MODEL_HEIGHT;
@@ -18,6 +24,7 @@ export type BoneKey = keyof typeof BONE_NAMES;
 
 export interface Look {
   skin: string;
+  cosmetic?: Pick<BoxerLook, "hair" | "beard">;
   /** Material name -> colour overrides, e.g. { Shirt: "#fff", Pants: "#111" }. */
   colors?: Record<string, string>;
   trunks?: string;
@@ -52,12 +59,30 @@ export class CharacterRig {
   readonly robe: THREE.Group;
   readonly kitMeshes: THREE.Object3D[] = [];
   private readonly hairMeshes: THREE.Mesh[] = [];
+  readonly skinMeshes: THREE.SkinnedMesh[] = [];
+  readonly headForwardLocal = new THREE.Vector3(0, 0, 1);
+  private readonly wearCanvas = typeof document !== "undefined" ? new WearCanvas() : null;
+  private readonly headWearGL: WearUniforms;
+  private readonly torsoWearGL: WearUniforms;
+  private proceduralHair: THREE.Object3D[] = [];
   /** Length of upper arm + forearm in world metres (for IK reach). */
   armLength = 0.55;
   /** Bind pose of every bone. Reset each frame so hand-made rotations never accumulate on bones a clip doesn't animate. */
   private rest: { bone: THREE.Object3D; q: THREE.Quaternion; p: THREE.Vector3 }[] = [];
 
   constructor(source: THREE.Object3D, clips: THREE.AnimationClip[], look: Look) {
+    const zero = new THREE.Vector3();
+    const tex = this.wearCanvas?.texture ?? (null as unknown as THREE.CanvasTexture);
+    const baseWearGL = (): WearUniforms => ({
+      wearTex: { value: tex },
+      wearOrigin: { value: zero.clone() },
+      wearRight: { value: new THREE.Vector3(1, 0, 0) },
+      wearUp: { value: new THREE.Vector3(0, 1, 0) },
+      wearForward: { value: new THREE.Vector3(0, 0, 1) },
+      wearHalf: { value: new THREE.Vector2(0.1, 0.12) },
+    });
+    this.headWearGL = baseWearGL();
+    this.torsoWearGL = baseWearGL();
     this.model = cloneSkinned(source);
     const s = look.scale ?? BASE_SCALE;
     const bulk = look.bulk ?? 1;
@@ -88,6 +113,15 @@ export class CharacterRig {
         mesh.material = Array.isArray(mesh.material) ? mats : (mats[0] as THREE.Material);
         const matName = ((Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.MeshStandardMaterial).name;
         if (matName === "Hair") this.hairMeshes.push(mesh);
+        if (matName === "Skin" || matName === "Face") {
+          this.skinMeshes.push(mesh as THREE.SkinnedMesh);
+          if (this.wearCanvas && matName === "Skin") {
+            patchWearMaterialHeadTorso(mats[0] as THREE.MeshStandardMaterial, this.headWearGL, this.torsoWearGL);
+          }
+          if (this.wearCanvas && matName === "Face") {
+            patchWearMaterial(mats[0] as THREE.MeshStandardMaterial, this.headWearGL);
+          }
+        }
       }
     });
     // Some exports drop the leaf "_end" joints; add a knuckle point just past each fist.
@@ -127,6 +161,48 @@ export class CharacterRig {
     this.dressUp(look);
     this.buildRobe(look);
     this.setRobeVisible(false);
+    this.pose({ Idle: { time: 0, weight: 1 } });
+    this.root.updateMatrixWorld(true);
+    this.headForwardLocal.copy(calibrateHeadForwardLocal(this));
+    if (look.cosmetic) this.buildCosmeticHair(look.cosmetic);
+  }
+
+  private buildCosmeticHair(cosmetic: Pick<BoxerLook, "hair" | "beard">) {
+    for (const m of this.hairMeshes) m.visible = false;
+    if (cosmetic.hair === "bald" && !cosmetic.beard) return;
+    this.root.updateMatrixWorld(true);
+    const fit = measureHeadFit(this.bones.head, this.skinMeshes);
+    this.proceduralHair = attachHairBeard(this.bones.head, cosmetic, fit);
+  }
+
+  setCosmetic(cosmetic: Pick<BoxerLook, "hair" | "beard">) {
+    for (const o of this.proceduralHair) o.parent?.remove(o);
+    this.proceduralHair = [];
+    this.buildCosmeticHair(cosmetic);
+  }
+
+  recalibrateHeadForward() {
+    this.root.updateMatrixWorld(true);
+    this.headForwardLocal.copy(calibrateHeadForwardLocal(this));
+    const bodyFwd = new THREE.Vector3(0, 0, 1).transformDirection(this.root.matrixWorld);
+    const faceFwd = this.headForwardLocal.clone().transformDirection(this.bones.head.matrixWorld);
+    if (bodyFwd.dot(faceFwd) < 0) this.headForwardLocal.multiplyScalar(-1);
+  }
+
+  wearCanvasPeak(): number {
+    return this.wearCanvas?.peakChannel() ?? 0;
+  }
+
+  wearCanvasEyeVsChin(wear: WearState): { eye: number; chin: number } {
+    return this.wearCanvas?.regionEyeVsChin(wear) ?? { eye: 0, chin: 0 };
+  }
+
+  applyWear(wear: WearState) {
+    if (!this.wearCanvas) return;
+    this.wearCanvas.paint(wear);
+    this.root.updateMatrixWorld(true);
+    syncWearUniforms(this.headWearGL, headWearFrame(this));
+    syncWearUniforms(this.torsoWearGL, torsoWearFrame(this));
   }
 
   /** Gloves, trunks and boots, built in world space at the bind pose and then attached to bones. */
@@ -263,6 +339,7 @@ export class CharacterRig {
     for (const m of this.kitMeshes) m.visible = !on;
     for (const g of Object.values(this.gloves)) if (g) g.visible = !on;
     for (const m of this.hairMeshes) m.visible = !on;
+    for (const h of this.proceduralHair) h.visible = !on;
   }
 
   private buildRobe(look: Look) {

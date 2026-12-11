@@ -8,6 +8,7 @@ import { buildCommentary, linesAt } from "../playback/commentary";
 import { PlaybackStore, type Speed } from "../playback/store";
 import { Arena } from "../scene/Arena";
 import { Fighters } from "../scene/Fighters";
+import { FaceFillLight, ProofLighting } from "../scene/ProofLighting";
 import { CameraRig, type CameraChoice } from "../scene/CameraRig";
 import { clinchedAt, layoutAt, rateFactorAt } from "../scene/choreo";
 import { segmentAt } from "../playback/timeline";
@@ -139,6 +140,8 @@ export default function Watch({ fight, mode, onExit }: { fight: SavedFight; mode
             step={(from, to) => player.step({ from, to, muted: prefs.muted, volume: prefs.volume, commentary: prefs.commentary, timeline: tl, lines })}
           />
           <Arena tl={tl} store={store} quality={quality} />
+          <FaceFillLight />
+          <ProofLighting />
           <Fighters tl={tl} store={store} quality={quality} />
           <CameraRig tl={tl} store={store} choice={camera} onCamera={setLiveCam} />
         </Suspense>
