@@ -1,5 +1,7 @@
 // All shared types for the engine. Plain data only, so everything serialises to JSON.
 
+import type { BoxerLook } from "./look.js";
+
 export type Side = "a" | "b";
 export type Stance = "orthodox" | "southpaw";
 export type Style = "out-boxer" | "swarmer" | "slugger" | "counter-puncher";
@@ -19,6 +21,8 @@ export interface BoxerBuild {
   stance: Stance;
   style: Style;
   stats: Stats;
+  /** Optional cosmetics from the boxer pick; omitted when the model did not send a valid look. */
+  look?: BoxerLook;
 }
 
 export type Punch = "jab" | "cross" | "hook" | "uppercut" | "body";

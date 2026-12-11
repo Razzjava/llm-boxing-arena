@@ -96,9 +96,9 @@ export async function runFight(
   options: RunOptions = {},
 ): Promise<FightOutcome> {
   const timeoutMs = options.timeoutMs ?? DEFAULT_CALL_TIMEOUT_MS;
-  const builtA = await obtainBuild(boxerA, timeoutMs);
+  const builtA = await obtainBuild(boxerA, "a", timeoutMs);
   if (!builtA.ok) return abort("a", "boxer pick", builtA.reason);
-  const builtB = await obtainBuild(boxerB, timeoutMs);
+  const builtB = await obtainBuild(boxerB, "b", timeoutMs);
   if (!builtB.ok) return abort("b", "boxer pick", builtB.reason);
 
   const controllers = { a: controllerA, b: controllerB };
@@ -155,11 +155,11 @@ export async function replayFight(log: FightLog): Promise<FightLog> {
   return outcome.log;
 }
 
-async function obtainBuild(input: unknown, timeoutMs: number): Promise<StepResult<BoxerBuild>> {
-  if (typeof input !== "function") return stepBuild(acceptBuild(input));
+async function obtainBuild(input: unknown, side: Side, timeoutMs: number): Promise<StepResult<BoxerBuild>> {
+  if (typeof input !== "function") return stepBuild(acceptBuild(input, side));
   const asked = await callWithDeadline((signal) => (input as BuildProvider)(signal), timeoutMs);
   if (!asked.ok) return asked;
-  return stepBuild(acceptBuild(asked.value));
+  return stepBuild(acceptBuild(asked.value, side));
 }
 
 function stepBuild(accepted: ReturnType<typeof acceptBuild>): StepResult<BoxerBuild> {

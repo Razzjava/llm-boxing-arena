@@ -26,6 +26,9 @@ export interface Look {
   boots?: string;
   /** Paint the casual shirt, pants and belt as skin so the torso reads as a bare chest. */
   bare?: boolean;
+  robePrimary?: string;
+  robeTrim?: string;
+  waistbandText?: string;
   /** Width multiplier from stats. */
   bulk?: number;
   scale?: number;
@@ -46,6 +49,9 @@ export class CharacterRig {
   readonly bones = {} as Record<BoneKey, THREE.Bone>;
   /** Procedural glove meshes, when this look asked for them. */
   readonly gloves: Partial<Record<"L" | "R", THREE.Mesh>> = {};
+  readonly robe: THREE.Group;
+  readonly kitMeshes: THREE.Object3D[] = [];
+  private readonly hairMeshes: THREE.Mesh[] = [];
   /** Length of upper arm + forearm in world metres (for IK reach). */
   armLength = 0.55;
   /** Bind pose of every bone. Reset each frame so hand-made rotations never accumulate on bones a clip doesn't animate. */
@@ -60,7 +66,8 @@ export class CharacterRig {
     this.model.position.y = -CharacterRig.PIVOT;
     this.tilt.add(this.model);
     this.root.add(this.tilt);
-
+    this.robe = new THREE.Group();
+    this.robe.name = "Robe";
     this.model.traverse((o) => {
       const node = o as THREE.Object3D & Partial<THREE.Bone>;
       for (const [key, name] of Object.entries(BONE_NAMES)) {
@@ -76,10 +83,11 @@ export class CharacterRig {
           const cloth = src.name === "Shirt" || src.name === "Pants" || src.name === "Belt" || src.name === "Hair" || src.name === "Face";
           const skinTone = src.name === "Skin" || (look.bare && cloth);
           const color = skinTone ? look.skin : look.colors?.[src.name];
-          const mat = new THREE.MeshStandardMaterial({ name: src.name, color: color ?? src.color, roughness: skinTone ? 0.6 : 0.8, metalness: 0 });
-          return mat;
+          return new THREE.MeshStandardMaterial({ name: src.name, color: color ?? src.color, roughness: skinTone ? 0.6 : 0.8, metalness: 0 });
         });
         mesh.material = Array.isArray(mesh.material) ? mats : (mats[0] as THREE.Material);
+        const matName = ((Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.MeshStandardMaterial).name;
+        if (matName === "Hair") this.hairMeshes.push(mesh);
       }
     });
     // Some exports drop the leaf "_end" joints; add a knuckle point just past each fist.
@@ -117,6 +125,8 @@ export class CharacterRig {
     const p = (k: BoneKey) => this.bones[k].getWorldPosition(new THREE.Vector3());
     this.armLength = p("upperL").distanceTo(p("lowerL")) + p("lowerL").distanceTo(p("fistL"));
     this.dressUp(look);
+    this.buildRobe(look);
+    this.setRobeVisible(false);
   }
 
   /** Gloves, trunks and boots, built in world space at the bind pose and then attached to bones. */
@@ -158,17 +168,27 @@ export class CharacterRig {
       waist.position.set(hips.x, waistY, hips.z);
       waist.scale.set(1, 1, 0.82);
       attach("hips", waist);
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.182, 0.182, 0.045, 20), mat(look.trim ?? "#ffffff", 0.4));
+      this.kitMeshes.push(waist);
+      const bandMat = look.waistbandText ? waistbandMaterial(look.trim ?? "#ffffff", look.trunks ?? "#111", look.waistbandText) : mat(look.trim ?? "#ffffff", 0.4);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.062, 24), bandMat);
       // attach() rewrites the waist mesh position into bone-local space, so the band keeps the world height.
       band.position.set(hips.x, waistY + 0.1, hips.z);
       band.scale.set(1, 1, 0.82);
       attach("hips", band);
+      this.kitMeshes.push(band);
+      if (look.waistbandText) {
+        const badge = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.07), bandMat);
+        badge.position.set(0, 0.1, 0.165);
+        attach("hips", badge);
+        this.kitMeshes.push(badge);
+      }
       for (const [leg, knee, key] of [[legL, p("lowerLegL"), "upperLegL"], [legR, p("lowerLegR"), "upperLegR"]] as const) {
         const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.095, 1, 14), mat(look.trunks, 0.55));
         const end = tmpV2.copy(leg).lerp(knee, 0.55);
         along(thigh, tmpV.copy(leg).lerp(knee, -0.12), end);
         thigh.scale.y = leg.distanceTo(knee) * 0.67;
         attach(key, thigh);
+        this.kitMeshes.push(thigh);
       }
     }
     if (look.boots) {
@@ -237,6 +257,71 @@ export class CharacterRig {
   world(k: BoneKey, out = new THREE.Vector3()): THREE.Vector3 {
     return this.bones[k].getWorldPosition(out);
   }
+
+  setRobeVisible(on: boolean) {
+    this.robe.visible = on;
+    for (const m of this.kitMeshes) m.visible = !on;
+    for (const g of Object.values(this.gloves)) if (g) g.visible = !on;
+    for (const m of this.hairMeshes) m.visible = !on;
+  }
+
+  private buildRobe(look: Look) {
+    if (!look.robePrimary) return;
+    const mat = (c: string, rough = 0.78) => new THREE.MeshStandardMaterial({ color: c, roughness: rough, side: THREE.DoubleSide });
+    const primary = mat(look.robePrimary);
+    primary.emissive = new THREE.Color(look.robePrimary).multiplyScalar(0.12);
+    const trim = mat(look.robeTrim ?? look.robePrimary, 0.62);
+    trim.emissive = new THREE.Color(look.robeTrim ?? look.robePrimary).multiplyScalar(0.08);
+    const shawl = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.11, 0.46), trim);
+    shawl.position.set(0, 0.38, 0.02);
+    const hood = new THREE.Mesh(new THREE.SphereGeometry(0.22, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.68), trim);
+    hood.position.set(0, 0.56, -0.01);
+    hood.scale.set(1.15, 1.05, 1.1);
+    const chest = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.62, 0.36), primary);
+    chest.position.set(0, 0.1, -0.02);
+    const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 0.95, 18, 1, true), primary);
+    skirt.position.set(0, -0.42, -0.02);
+    const panelL = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 1.15), primary);
+    panelL.position.set(-0.26, -0.08, 0.08);
+    panelL.rotation.y = 0.28;
+    const panelR = panelL.clone();
+    panelR.position.x = 0.26;
+    panelR.rotation.y = -0.28;
+    const sash = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.08, 0.4), trim);
+    sash.position.set(0, -0.02, 0.04);
+    this.robe.add(shawl, hood, chest, skirt, panelL, panelR, sash);
+    this.robe.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh) m.renderOrder = 12;
+    });
+    this.bones.hips.add(this.robe);
+    this.robe.position.set(0, 0.18, 0);
+    this.robe.scale.setScalar(1.08);
+  }
+}
+
+function waistbandMaterial(trim: string, trunks: string, text: string): THREE.MeshStandardMaterial {
+  if (typeof document === "undefined") {
+    return new THREE.MeshStandardMaterial({ color: trim, roughness: 0.45 });
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 128;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = trim;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = trunks;
+  ctx.lineWidth = 10;
+  ctx.strokeRect(4, 4, canvas.width - 8, canvas.height - 8);
+  ctx.fillStyle = "#0a0a0a";
+  ctx.font = "bold 64px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text.toUpperCase(), canvas.width / 2, canvas.height / 2 + 2);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return new THREE.MeshStandardMaterial({ map, color: "#ffffff", roughness: 0.42 });
 }
 
 // ---------------------------------------------------------------- bone helpers (world space)

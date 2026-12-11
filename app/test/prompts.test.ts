@@ -13,6 +13,9 @@ describe("boxer-pick prompt", () => {
       expect(text).toMatch(/boxers, athletes, celebrities, politicians/);
       expect(text).toMatch(/realistic first-and-last personal name/);
       expect(text).toMatch(/stage name only/);
+      expect(text).toContain('"look"');
+      expect(text).toContain("medium-dark");
+      expect(text).toMatch(/cosmetic only/i);
     }
   });
 });

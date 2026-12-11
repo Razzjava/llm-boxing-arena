@@ -41,6 +41,7 @@ An illegal build aborts the boxer pick.
 | `src/tuning.ts` | Every balance number in one place |
 | `src/rng.ts` | mulberry32 seeded RNG |
 | `src/boxer.ts` | Strict build checks. Illegal builds are rejected |
+| `src/look.ts` | Optional cosmetic `look` on a boxer pick (never rejects a build) |
 | `src/plans.ts` | Plan checks. Unusable plans are rejected |
 | `src/state.ts` | Initial state, the controller's view (judges hidden) |
 | `src/stats.ts` | Effective stats after fatigue, hurt, tactic, cuts |

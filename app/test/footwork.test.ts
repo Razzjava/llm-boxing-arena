@@ -9,7 +9,8 @@ import { DEMO_BUILDS, DEMO_CONTROLLERS, runFight, type Side } from "@llm-boxing-
 import { buildTimeline, segmentAt } from "../src/playback/timeline";
 import { activityAt, CANVAS_Y, circleAngle, layoutAt, trailerShift } from "../src/scene/choreo";
 import { closeupAt, replayTight } from "../src/scene/impact";
-import { FLOOR_BONES, FLOOR_EPSILON, footCycle, knockdownPose, poseFightersAt, risePose } from "../src/scene/pose";
+import { FLOOR_BONES, FLOOR_EPSILON, footCycle, keepInsideRing, knockdownPose, poseFightersAt, risePose } from "../src/scene/pose";
+import { RING_ROPE_INSET } from "../src/scene/choreo";
 import { CharacterRig } from "../src/scene/rig";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -30,7 +31,7 @@ describe("footwork, knockdown and the second body", () => {
     const late = knockdownPose(0.75);
     expect(late.knee).toBe(1);
     expect(late.drop).toBeGreaterThan(0.3);
-    expect(late.back).toBeGreaterThan(0.8);
+    expect(late.back).toBeGreaterThan(0.72);
     expect(late.limp).toBe(1);
     const down = knockdownPose(0);
     const up = risePose(1.4);
@@ -200,5 +201,29 @@ describe("footwork, knockdown and the second body", () => {
       samples++;
     }
     expect(samples).toBeGreaterThan(8);
+  });
+
+  it("keeps knockdown bones inside the ropes on xz", async () => {
+    const outcome = await runFight(DEMO_BUILDS.slugger, DEMO_BUILDS.swarmer, DEMO_CONTROLLERS.slugger, DEMO_CONTROLLERS.swarmer, 11);
+    if (outcome.status !== "completed") throw new Error(outcome.reason);
+    const tl = buildTimeline(outcome.log);
+    const [base, bald] = await Promise.all([loadGlb("boxer.glb"), loadGlb("boxer-b.glb")]);
+    const rigs = {
+      a: new CharacterRig(base.scene, base.animations, { skin: "#c58c62", gloves: "#d4141f", trunks: "#b3121b", boots: "#1b1b1b" }),
+      b: new CharacterRig(bald.scene, bald.animations, { skin: "#8d5a3b", gloves: "#1b5be0", trunks: "#1746b8", boots: "#f2f2f2", bare: true }),
+    };
+    const kd = tl.knockdowns[0];
+    for (let T = kd!.T; T <= kd!.T + 4; T += 0.25) {
+      poseFightersAt(rigs, tl, T, { a: "L", b: "L" }, { a: false, b: false });
+      const layout = layoutAt(tl, T);
+      for (const side of ["a", "b"] as Side[]) {
+        if (layout[side].mode !== "down" && layout[side].mode !== "rising" && layout[side].mode !== "walk") continue;
+        for (const key of FLOOR_BONES) {
+          const p = rigs[side].world(key);
+          expect(Math.abs(p.x), `${side} ${key} x at ${T}`).toBeLessThanOrEqual(RING_ROPE_INSET + 0.08);
+          expect(Math.abs(p.z), `${side} ${key} z at ${T}`).toBeLessThanOrEqual(RING_ROPE_INSET + 0.08);
+        }
+      }
+    }
   });
 });

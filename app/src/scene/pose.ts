@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import type { Punch, Side } from "@llm-boxing-arena/engine";
 import { segmentAt, type Timeline } from "../playback/timeline";
-import { activityAt, CANVAS_Y, layoutAt, smooth, type ArmActivity, type BoxerPose } from "./choreo";
+import { activityAt, CANVAS_Y, layoutAt, RING_ROPE_INSET, smooth, type ArmActivity, type BoxerPose } from "./choreo";
 import {
   arrivalSign,
   contactKind,
@@ -74,8 +74,8 @@ export function knockdownPose(t: number): FallShape {
   const k = Math.max(0, t);
   return {
     knee: smooth(clamp01(k / 0.28)),
-    drop: 0.34 * smooth(clamp01((k - 0.08) / 0.48)),
-    back: 0.95 * smooth(clamp01((k - 0.34) / 0.48)),
+    drop: 0.32 * smooth(clamp01((k - 0.08) / 0.48)),
+    back: 0.82 * smooth(clamp01((k - 0.34) / 0.48)),
     limp: smooth(clamp01((k - 0.04) / 0.32)),
   };
 }
@@ -84,8 +84,8 @@ export function knockdownPose(t: number): FallShape {
 export function risePose(t: number): FallShape {
   const k = Math.max(0, t);
   return {
-    back: 0.95 * (1 - smooth(clamp01(k / 0.7))),
-    drop: 0.34 * (1 - smooth(clamp01((k - 0.3) / 1.15))),
+    back: 0.82 * (1 - smooth(clamp01(k / 0.7))),
+    drop: 0.32 * (1 - smooth(clamp01((k - 0.3) / 1.15))),
     knee: 1 - smooth(clamp01((k - 0.45) / 1.15)),
     limp: 1 - smooth(clamp01(k / 0.75)),
   };
@@ -129,6 +129,25 @@ export const FLOOR_BONES: BoneKey[] = [
 export const FLOOR_EPSILON = 0.02;
 
 /** Raise the root so the lowest of those bones rests on the floor instead of sinking through it. */
+/** Slide the root so bones stay inside the rope plane (metres from centre on xz). */
+export function keepInsideRing(rig: CharacterRig, limit = RING_ROPE_INSET) {
+  for (let pass = 0; pass < 8; pass++) {
+    rig.root.updateMatrixWorld(true);
+    let ox = 0;
+    let oz = 0;
+    for (const key of FLOOR_BONES) {
+      const p = rig.world(key);
+      if (p.x > limit) ox = Math.max(ox, p.x - limit);
+      if (p.x < -limit) ox = Math.min(ox, p.x + limit);
+      if (p.z > limit) oz = Math.max(oz, p.z - limit);
+      if (p.z < -limit) oz = Math.min(oz, p.z + limit);
+    }
+    if (Math.abs(ox) < 1e-4 && Math.abs(oz) < 1e-4) return;
+    rig.root.position.x -= ox;
+    rig.root.position.z -= oz;
+  }
+}
+
 export function liftAboveFloor(rig: CharacterRig, floor = CANVAS_Y) {
   rig.root.updateMatrixWorld(true);
   let minY = Infinity;
@@ -299,7 +318,7 @@ export function anchorSeparation(a: CharacterRig, b: CharacterRig): { head: numb
  * the bodies do not.
  */
 function separateFighters(a: CharacterRig, b: CharacterRig) {
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 5; i++) {
     a.root.updateMatrixWorld(true);
     b.root.updateMatrixWorld(true);
     const gap = anchorSeparation(a, b);
@@ -601,6 +620,8 @@ export function poseFightersAt(
       solveTwoBone(upper, lower, fist, target, pole, ikWeight);
     }
   }
+  separateFighters(bodies.a.rig, bodies.b.rig);
+  separateFighters(bodies.a.rig, bodies.b.rig);
 
   const seg = segmentAt(tl, T);
   const impact = hardImpactAt(seg, T);
@@ -610,9 +631,11 @@ export function poseFightersAt(
     paintFlash(rigs[side], hand, mine ? flashIntensity(mine.age, mine.damage) : 0);
   }
 
+  const kdClamp = layout.knockdownSide !== null;
   for (const side of ["a", "b"] as const) {
     const mode = layout[side].mode;
     if (mode === "down" || mode === "rising" || mode === "sit" || mode === "defeated") liftAboveFloor(rigs[side]);
+    if (mode !== "fight" || kdClamp) keepInsideRing(rigs[side]);
   }
 
   const sweat: PoseSample["sweat"] = [];

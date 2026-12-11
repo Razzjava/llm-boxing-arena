@@ -9,7 +9,8 @@ import { PlaybackStore, type Speed } from "../playback/store";
 import { Arena } from "../scene/Arena";
 import { Fighters } from "../scene/Fighters";
 import { CameraRig, type CameraChoice } from "../scene/CameraRig";
-import { layoutAt, rateFactorAt } from "../scene/choreo";
+import { clinchedAt, layoutAt, rateFactorAt } from "../scene/choreo";
+import { segmentAt } from "../playback/timeline";
 import { Hud } from "./Hud";
 import { ResultCard } from "./ResultCard";
 import { AudioControls } from "./AudioControls";
@@ -90,7 +91,19 @@ export default function Watch({ fight, mode, onExit }: { fight: SavedFight; mode
     // Dev-only handle for poking at playback from the console. Holds no keys.
     // Read-only inspection/seek hook used by the Playwright proof run (holds no keys).
     if (import.meta.env.DEV || new URLSearchParams(location.search).has("e2e")) {
-      (window as unknown as Record<string, unknown>).__arena = { store, tl, layoutAt };
+      const win = window as unknown as { __arena?: Record<string, unknown> };
+      const prev = win.__arena ?? {};
+      win.__arena = {
+        ...prev,
+        store,
+        tl,
+        layoutAt,
+        CANVAS_Y: 1.0,
+        clinchedAt: (T: number) => {
+          const seg = segmentAt(tl, T);
+          return seg.kind === "exchange" && clinchedAt(seg, T);
+        },
+      };
     }
   }, [store, tl]);
 

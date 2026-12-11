@@ -164,7 +164,11 @@ or Quaternius-QAL files are used, nothing was bought and no accounts were made.
 The Quaternius FBX files were converted to GLB by loading them with three.js `FBXLoader`, scaling by 0.01 and
 exporting with `GLTFExporter` (then `gltf-transform resample/dedup/prune`). The skinned mesh node was renamed
 `BodyMesh` so it doesn't clash with the `Body` bone. Boxer gloves, cuffs, trunks and boots are procedural
-meshes attached to the bones and tinted per corner; body width comes from the boxer's stats.
+meshes attached to the bones and tinted per corner; body width and height come from stats and style. Models
+may optionally send a `look` object on the boxer pick (`skin`, `hair`, `beard` from closed lists); invalid
+fields fall back to red/blue corner defaults and never fail the pick. Only `skin` is shown in the arena today;
+`hair` and `beard` are stored on the log for a later pass. Corner kits print the stage nickname on the
+waistband; walk-in robes match the kit colours and come off before round one.
 
 Animation: the pack's clips (Idle, Walk, RecieveHit, SitDown, StandUp, Victory, Defeat) are sampled at
 explicit times so a frame is a pure function of fight time. Everything the pack lacks is animated in code:

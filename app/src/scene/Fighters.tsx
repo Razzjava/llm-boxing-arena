@@ -10,22 +10,15 @@ import type { PlaybackStore } from "../playback/store";
 import { layoutAt, smooth, type Layout } from "./choreo";
 import { SWEAT_COUNT } from "./impact";
 import { frameOf, placeRoot, poseFightersAt } from "./pose";
-import { BASE_SCALE, CharacterRig, rotateWorldAxis, solveTwoBone, type Look } from "./rig";
+import { BASE_SCALE, CharacterRig, rotateWorldAxis, solveTwoBone } from "./rig";
+import { characterLook } from "./fighterLook";
+import { robeVisible } from "./kit";
 
 export const BOXER_URL = "/assets/boxer.glb";
 export const BOXER_B_URL = "/assets/boxer-b.glb";
 export const REFEREE_URL = "/assets/referee.glb";
-
-export const CORNER_COLORS: Record<Side, { trunks: string; gloves: string; trim: string; skin: string; boots: string }> = {
-  a: { trunks: "#b3121b", gloves: "#d4141f", trim: "#f5d76e", skin: "#c58c62", boots: "#1b1b1b" },
-  b: { trunks: "#1746b8", gloves: "#1b5be0", trim: "#ffffff", skin: "#8d5a3b", boots: "#f2f2f2" },
-};
-
-/** Bigger punchers look heavier, durable fighters a touch taller. Purely cosmetic. */
-export function bodyFor(build: BoxerBuild): { scale: number; bulk: number } {
-  const s = build.stats;
-  return { scale: BASE_SCALE * (0.97 + (s.chin + s.power - 10) * 0.006), bulk: 0.94 + (s.power - 5) * 0.025 + (s.stamina - 5) * 0.008 };
-}
+export { CORNER_COLORS } from "./kit";
+export { bodyFor } from "./bodyShape";
 
 const UP = new THREE.Vector3(0, 1, 0);
 const v = () => new THREE.Vector3();
@@ -80,10 +73,9 @@ export function Fighters({ tl, store, quality }: { tl: Timeline; store: Playback
   const { a: buildA, b: buildB } = tl.log.builds;
 
   const rigs = useMemo(() => {
-    const look = (side: Side, build: BoxerBuild): Look => ({ ...CORNER_COLORS[side], ...bodyFor(build) });
     return {
-      a: new CharacterRig(boxer.scene, boxer.animations, look("a", buildA)),
-      b: new CharacterRig(boxerB.scene, boxerB.animations, { ...look("b", buildB), bare: true }),
+      a: new CharacterRig(boxer.scene, boxer.animations, characterLook("a", buildA)),
+      b: new CharacterRig(boxerB.scene, boxerB.animations, characterLook("b", buildB)),
       ref: new CharacterRig(referee.scene, referee.animations, {
         skin: "#d9a982",
         colors: { Shirt: "#e9eef5", Pants: "#15161a", Belt: "#0a0a0a", Hair: "#2b2118" },
@@ -107,14 +99,31 @@ export function Fighters({ tl, store, quality }: { tl: Timeline; store: Playback
 
   useEffect(() => {
     for (const r of [rigs.a, rigs.b, rigs.ref]) r.root.traverse((o) => ((o as THREE.Mesh).castShadow = quality === "high"));
+    const win = window as typeof window & { __arena?: Record<string, unknown> };
+    win.__arena = {
+      ...win.__arena,
+      setRefVisible: (visible: boolean) => {
+        rigs.ref.root.visible = visible;
+        rigs.ref.root.scale.setScalar(visible ? 1 : 0.0001);
+      },
+    };
   }, [rigs, quality]);
 
   useFrame(() => {
+    const lockCam = (window as typeof window & { __arena?: { camLock?: unknown } }).__arena?.camLock;
+    rigs.ref.root.visible = !lockCam;
+    rigs.ref.root.scale.setScalar(lockCam ? 0.0001 : 1);
     const T = store.T;
     const layout = layoutAt(tl, T);
     const vit = vitalsAt(tl, T);
     const lead = (build: BoxerBuild): "L" | "R" => (build.stance === "southpaw" ? "R" : "L");
-    const posed = poseFightersAt(rigs, tl, T, { a: lead(buildA), b: lead(buildB) }, { a: vit.a.hurt, b: vit.b.hurt });
+    const posed = poseFightersAt(rigs, tl, T, { a: lead(buildA), b: lead(buildB) }, {
+      a: vit.a.hurt,
+      b: vit.b.hurt,
+    });
+    const robed = robeVisible(tl, T);
+    rigs.a.setRobeVisible(robed);
+    rigs.b.setRobeVisible(robed);
     driveReferee(rigs.ref, layout, { a: rigs.a, b: rigs.b }, T);
     sweat.children.forEach((child, i) => {
       const drop = posed.sweat[i];
@@ -135,4 +144,3 @@ export function Fighters({ tl, store, quality }: { tl: Timeline; store: Playback
     </>
   );
 }
-

@@ -46,22 +46,39 @@ function shot(tl: Timeline, id: ShotId, layout: Layout, T: number): { pos: THREE
         look: new THREE.Vector3(f.x, CANVAS_Y + 0.85, f.z),
       };
     case "ringside": {
+      if (down && layout.knockdownSide) {
+        const ds = layout[layout.knockdownSide].pos;
+        const toward = new THREE.Vector2(-ds.x * 0.35, -ds.z * 0.35);
+        if (toward.lengthSq() < 0.25) toward.set(0, -1);
+        toward.normalize();
+        const dist = 2.85;
+        const pos = new THREE.Vector3(ds.x + toward.x * dist, CANVAS_Y + 1.55, ds.z + toward.y * dist);
+        clearBodies(pos, layout, 1.2);
+        return {
+          pos,
+          look: new THREE.Vector3(ds.x, CANVAS_Y + 1.05, ds.z),
+        };
+      }
       const a = layout.a.pos;
       const b = layout.b.pos;
       const axis = new THREE.Vector2(b.x - a.x, b.z - a.z).normalize();
       let perp = new THREE.Vector2(-axis.y, axis.x);
       if (perp.y < 0) perp = perp.multiplyScalar(-1); // prefer the broadcast (+z) side...
-      const close = !down && closeupAt(segmentAt(tl, T), T) === "ringside";
-      const dist = down ? 4.4 : close ? 2.55 : 3.8;
+      const close = closeupAt(segmentAt(tl, T), T) === "ringside";
+      const dist = close ? 2.55 : 3.8;
       // ...but shoot from the side away from the referee so he doesn't block the view.
       const r = layout.ref.pos;
       const toRef = new THREE.Vector2(r.x - f.x, r.z - f.z);
       if (toRef.dot(perp) > 0.2) perp = perp.multiplyScalar(-1);
-      const pos = new THREE.Vector3(f.x + perp.x * dist, CANVAS_Y + (down ? 1.85 : close ? 1.55 : 1.6), f.z + perp.y * dist);
+      const pos = new THREE.Vector3(f.x + perp.x * dist, CANVAS_Y + (close ? 1.55 : 1.6), f.z + perp.y * dist);
+      if (pos.x * pos.x + pos.z * pos.z > 14) {
+        pos.x *= 0.82;
+        pos.z *= 0.82;
+      }
       if (close) clearBodies(pos, layout);
       return {
         pos,
-        look: new THREE.Vector3(f.x, CANVAS_Y + (down ? 0.9 : close ? 1.35 : 1.05), f.z),
+        look: new THREE.Vector3(f.x, CANVAS_Y + (close ? 1.35 : 1.05), f.z),
       };
     }
     case "shoulder": {

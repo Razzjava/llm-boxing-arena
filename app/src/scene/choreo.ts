@@ -6,6 +6,8 @@ import { extensionAt, hardLandRate, landEnvelope, recoilEnvelope, slipEnvelope }
 
 export const CANVAS_Y = 1.0; // top of the tevy ring canvas
 export const RING_HALF = 2.75; // keep feet inside the ropes (ropes at 3.11)
+/** Inside the visible ropes; knockdown bones must stay within this. */
+export const RING_ROPE_INSET = 2.28;
 // The tevy ring has its red pad at (+x,+z) and blue at (-x,-z).
 export const CORNER: Record<Side, Vec2> = { a: { x: 2.55, z: 2.55 }, b: { x: -2.55, z: -2.55 } };
 const NEUTRALS: Vec2[] = [{ x: 2.45, z: -2.45 }, { x: -2.45, z: 2.45 }];
@@ -331,6 +333,12 @@ export function fightSpots(tl: Timeline, T: number): { a: Vec2; b: Vec2; axis: V
 
 const keepIn = (p: Vec2): Vec2 => ({ x: clamp(p.x, -RING_HALF, RING_HALF), z: clamp(p.z, -RING_HALF, RING_HALF) });
 
+/** Pull roots inward so a fallen frame does not hang through the ropes. */
+function ringSafe(p: Vec2, margin = 0.62): Vec2 {
+  const lim = RING_HALF - margin;
+  return { x: clamp(p.x, -lim, lim), z: clamp(p.z, -lim, lim) };
+}
+
 function facing(from: Vec2, to: Vec2): number {
   return yawOf(sub(to, from));
 }
@@ -434,10 +442,10 @@ function exchangeLayout(tl: Timeline, seg: Segment, T: number): Layout {
     const o = other(s);
     knockdownSide = T <= (ep.up ?? Infinity) ? s : null;
     const at = fightSpots(tl, ep.start);
-    const downPos = at[s];
+    const downPos = ringSafe(at[s], 0.78);
     const back = ep.end === Infinity ? 0 : smooth((T - ep.end) / 1.6); // return to the fight
     // The downed boxer
-    pos[s] = mix(downPos, f[s], back);
+    pos[s] = ringSafe(mix(downPos, f[s], back), 0.55 + 0.23 * back);
     yaw[s] = lerpAngle(facing(at[s], at[o]), yaw[s], back);
     if (ep.up === null || T < ep.up) {
       mode[s] = "down";
@@ -447,7 +455,10 @@ function exchangeLayout(tl: Timeline, seg: Segment, T: number): Layout {
       modeTime[s] = T - ep.up;
     }
     // The other one goes to a neutral corner
-    const neutral = NEUTRALS.reduce((best, n) => (len(sub(n, downPos)) > len(sub(best, downPos)) ? n : best));
+    const neutral = ringSafe(
+      NEUTRALS.reduce((best, n) => (len(sub(n, downPos)) > len(sub(best, downPos)) ? n : best)),
+      0.52,
+    );
     const away = smooth((T - ep.start - 0.6) / 2.2) * (1 - back);
     pos[o] = mix(f[o], neutral, away);
     yaw[o] = away > 0.05 && away < 0.95 ? lerpAngle(yaw[o], facing(f[o], neutral), 0.7) : away >= 0.95 ? facing(neutral, downPos) : yaw[o];
