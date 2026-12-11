@@ -141,24 +141,33 @@ try {
   await runFace("b", times.fresh, "face-blue-fresh.png");
   await runFace("b", times.late, "face-blue-late.png");
 
+  const faceCrop = [0.5, 0.5, 0.28, 0.38];
   const diffRed = cropMeanAbsDiff(
     path.join(proof, "face-red-fresh.png"),
     path.join(proof, "face-red-late.png"),
-    0.5,
-    0.5,
-    0.28,
-    0.38,
+    ...faceCrop,
   );
   const diffBlue = cropMeanAbsDiff(
     path.join(proof, "face-blue-fresh.png"),
     path.join(proof, "face-blue-late.png"),
-    0.5,
-    0.44,
-    0.35,
-    0.45,
+    ...faceCrop,
   );
-  if (diffRed < 3.5) throw new Error(`face-red fresh vs late too similar (mean diff ${diffRed.toFixed(2)})`);
-  if (diffBlue < 3.5) throw new Error(`face-blue fresh vs late too similar (mean diff ${diffBlue.toFixed(2)})`);
+  if (diffRed < 6) throw new Error(`face-red fresh vs late too similar (mean diff ${diffRed.toFixed(2)})`);
+  if (diffBlue < 6) throw new Error(`face-blue fresh vs late too similar (mean diff ${diffBlue.toFixed(2)})`);
+
+  const wearRegions = await page.evaluate(
+    ({ late }) => ({
+      red: window.__arena.wearCanvasEyeVsChin("a", late),
+      blue: window.__arena.wearCanvasEyeVsChin("b", late),
+    }),
+    { late: times.late },
+  );
+  for (const [label, r] of [
+    ["red", wearRegions.red],
+    ["blue", wearRegions.blue],
+  ]) {
+    if (r.eye <= r.chin) throw new Error(`${label}: eye wear ${r.eye.toFixed(1)} must exceed chin ${r.chin.toFixed(1)}`);
+  }
 
   await proofShot("ribs-late.png", async () => {
     await page.evaluate((t) => {
@@ -235,7 +244,11 @@ try {
   const dur = Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", out], { encoding: "utf8" }).trim());
   if (size > 4_000_000) throw new Error(`video ${size} bytes > 4MB`);
   if (dur > 25) throw new Error(`video ${dur}s > 25s`);
-  console.log(`wear proof ok (${(size / 1e6).toFixed(2)}MB, ${dur.toFixed(1)}s, redΔ=${diffRed.toFixed(1)}, blueΔ=${diffBlue.toFixed(1)})`);
+  console.log(
+    `wear proof ok (${(size / 1e6).toFixed(2)}MB, ${dur.toFixed(1)}s, redΔ=${diffRed.toFixed(1)}, blueΔ=${diffBlue.toFixed(1)}, ` +
+      `redEye=${wearRegions.red.eye.toFixed(1)}>chin=${wearRegions.red.chin.toFixed(1)}, ` +
+      `blueEye=${wearRegions.blue.eye.toFixed(1)}>chin=${wearRegions.blue.chin.toFixed(1)})`,
+  );
 } catch (e) {
   server.kill();
   await browser.close().catch(() => {});

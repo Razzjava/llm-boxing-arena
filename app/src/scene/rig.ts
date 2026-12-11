@@ -193,6 +193,10 @@ export class CharacterRig {
     return this.wearCanvas?.peakChannel() ?? 0;
   }
 
+  wearCanvasEyeVsChin(wear: WearState): { eye: number; chin: number } {
+    return this.wearCanvas?.regionEyeVsChin(wear) ?? { eye: 0, chin: 0 };
+  }
+
   applyWear(wear: WearState) {
     if (!this.wearCanvas) return;
     this.wearCanvas.paint(wear);

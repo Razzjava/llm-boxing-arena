@@ -51,8 +51,9 @@ export function attachHairBeard(
 ): THREE.Object3D[] {
   const out: THREE.Object3D[] = [];
   const mat = hairMaterial();
-  const shell = fit.radius * 1.22;
+  const shell = fit.radius * 0.98;
   const topY = fit.height * 0.48;
+  const scalpZ = fit.forward * 0.04;
 
   const add = (mesh: THREE.Mesh) => {
     mesh.castShadow = true;
@@ -60,33 +61,45 @@ export function attachHairBeard(
     out.push(mesh);
   };
 
-  const zOff = fit.forward * 0.2 + shell * 0.15;
   if (look.hair !== "bald") {
     if (look.hair === "buzz") {
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(shell * 0.95, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.48), mat);
-      cap.position.set(0, topY * 0.55, zOff);
+      const cap = new THREE.Mesh(
+        new THREE.SphereGeometry(shell * 0.82, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.22),
+        mat,
+      );
+      cap.position.set(0, topY * 0.9, scalpZ);
+      cap.scale.set(0.96, 0.42, 0.88);
       add(cap);
     } else if (look.hair === "short") {
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(shell * 1.06, 16, 14, 0, Math.PI * 2, 0, Math.PI * 0.58), mat);
-      cap.position.set(0, topY * 0.62, zOff);
-      cap.scale.set(1.02, 0.92, 1.08);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(shell * 0.98, 16, 14, 0, Math.PI * 2, 0, Math.PI * 0.42), mat);
+      cap.position.set(0, topY * 0.72, scalpZ * 0.6);
+      cap.scale.set(1, 0.62, 0.95);
       add(cap);
     } else if (look.hair === "medium" || look.hair === "long") {
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(shell * 1.08, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.65), mat);
-      cap.position.set(0, topY * 0.65, zOff);
-      cap.scale.set(1.05, 0.98, 1.12);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(shell * 1.02, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), mat);
+      cap.position.set(0, topY * 0.7, scalpZ * 0.55);
+      cap.scale.set(1, 0.72, 0.98);
       add(cap);
-      const hang = new THREE.Mesh(new THREE.BoxGeometry(shell * 1.55, look.hair === "long" ? 0.28 : 0.16, 0.1), mat);
-      hang.position.set(0, topY * 0.2, zOff + shell * 0.2);
+      const hang = new THREE.Mesh(new THREE.BoxGeometry(shell * 1.35, look.hair === "long" ? 0.22 : 0.12, 0.08), mat);
+      hang.position.set(0, topY * 0.38, scalpZ + shell * 0.12);
       add(hang);
     }
   }
 
   if (look.beard) {
-    const beard = new THREE.Mesh(new THREE.BoxGeometry(shell * 1.1, shell * 0.55, shell * 0.55), mat);
-    beard.position.set(0, -fit.height * 0.08, zOff + shell * 0.05);
-    beard.scale.set(1, 0.75, 0.85);
-    add(beard);
+    const chin = new THREE.Mesh(
+      new THREE.SphereGeometry(shell * 0.28, 12, 10, 0, Math.PI * 2, Math.PI * 0.52, Math.PI * 0.26),
+      mat,
+    );
+    chin.position.set(0, topY * 0.22, scalpZ + shell * 0.42);
+    chin.scale.set(1.12, 0.42, 0.78);
+    add(chin);
+    for (const sx of [-1, 1] as const) {
+      const jaw = new THREE.Mesh(new THREE.BoxGeometry(shell * 0.11, shell * 0.09, shell * 0.14), mat);
+      jaw.position.set(sx * shell * 0.3, topY * 0.16, scalpZ + shell * 0.4);
+      jaw.rotation.set(0.12, sx * 0.22, sx * -0.08);
+      add(jaw);
+    }
   }
 
   return out;

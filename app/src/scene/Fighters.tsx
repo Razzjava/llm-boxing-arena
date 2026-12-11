@@ -174,6 +174,8 @@ export function Fighters({ tl, store, quality }: { tl: Timeline; store: Playback
         rig.applyWear(wearAt(tl, side, T));
       },
       wearCanvasPeak: (side: Side) => rigs[side].wearCanvasPeak(),
+      wearCanvasEyeVsChin: (side: Side, t: number) =>
+        rigs[side].wearCanvasEyeVsChin(wearAt(tl, side, t)),
     };
   }, [rigs, quality, store, tl]);
 
